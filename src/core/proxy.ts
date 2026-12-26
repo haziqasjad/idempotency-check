@@ -18,6 +18,7 @@ const HOP_BY_HOP = new Set(["connection", "keep-alive", "transfer-encoding", "co
 export class FaultProxy {
   private server?: Server;
   private armed = true;
+  private readonly timers = new Set<NodeJS.Timeout>();
   private resolveSeen!: (r: Reply) => void;
   private rejectSeen!: (e: Error) => void;
   /** The upstream reply to the faulted request, once it has arrived. */
@@ -46,7 +47,11 @@ export class FaultProxy {
           };
           if (!faulted) return pass();
           if (this.fault.kind === "drop") return req.socket.destroy();
-          setTimeout(pass, this.fault.ms);
+          const t = setTimeout(() => {
+            this.timers.delete(t);
+            pass();
+          }, this.fault.ms);
+          this.timers.add(t);
         },
         (e: Error) => {
           if (faulted) this.rejectSeen(e);
@@ -62,6 +67,8 @@ export class FaultProxy {
   }
 
   async stop(): Promise<void> {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
     const s = this.server;
     if (!s) return;
     s.closeAllConnections();

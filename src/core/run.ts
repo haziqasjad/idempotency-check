@@ -10,10 +10,18 @@ import { c8Expiry } from "./checks/c8-expiry.js";
 import { makeContext, resolveKey, type CheckContext, type ResolvedOperation } from "./context.js";
 import { grade } from "./grade.js";
 import type { Transport } from "./request.js";
+import { makeWebhookContext, type WebhookContext } from "../webhooks/context.js";
+import { w1Duplicate } from "../webhooks/w1-duplicate.js";
+import { w2OutOfOrder } from "../webhooks/w2-out-of-order.js";
+import { w3BadSignature } from "../webhooks/w3-bad-signature.js";
+import { w4TimeoutRetry } from "../webhooks/w4-timeout-retry.js";
 import { findOperation, loadSpec } from "./spec.js";
 import { OPT_IN_CHECKS, type CheckId, type Config, type Observation, type OperationConfig, type Report } from "./types.js";
 
-export const CHECKS: Record<CheckId, (ctx: CheckContext) => Promise<Observation[]>> = {
+type OperationCheckId = Exclude<CheckId, `W${number}`>;
+type WebhookCheckId = Extract<CheckId, `W${number}`>;
+
+export const CHECKS: Record<OperationCheckId, (ctx: CheckContext) => Promise<Observation[]>> = {
   C1: c1Replay,
   C2: c2DifferentBody,
   C3: c3Parallel,
@@ -23,13 +31,20 @@ export const CHECKS: Record<CheckId, (ctx: CheckContext) => Promise<Observation[
   C7: c7CrossUser,
   C8: c8Expiry,
 };
-export const ALL_CHECKS = Object.keys(CHECKS) as CheckId[];
+export const WEBHOOK_CHECKS: Record<WebhookCheckId, (ctx: WebhookContext) => Promise<Observation[]>> = {
+  W1: w1Duplicate,
+  W2: w2OutOfOrder,
+  W3: w3BadSignature,
+  W4: w4TimeoutRetry,
+};
+export const ALL_CHECKS = [...Object.keys(CHECKS), ...Object.keys(WEBHOOK_CHECKS)] as CheckId[];
 /** What runs when no checks are named: everything except the opt-in checks. */
 export const DEFAULT_CHECKS = ALL_CHECKS.filter((c) => !OPT_IN_CHECKS.includes(c));
+const isWebhookCheck = (c: CheckId): c is WebhookCheckId => c.startsWith("W");
 
 export interface RunOptions {
   checks?: CheckId[];
-  /** Only these operation ids. */
+  /** Only these operation or webhook ids. */
   operations?: string[];
   /** Turn "Allowed by the draft but risky" warnings into Unsafe. */
   strict?: boolean;
@@ -39,24 +54,46 @@ export interface RunOptions {
 
 export async function runChecks(config: Config, opts: RunOptions = {}): Promise<Report> {
   const startedAt = new Date().toISOString();
-  const checks = opts.checks ?? config.checks ?? DEFAULT_CHECKS;
-  for (const c of checks) if (!(c in CHECKS)) throw new Error(`unknown check ${c}; available: ${ALL_CHECKS.join(", ")}`);
-  const ops = await resolveOperations(config, opts.operations);
+  const named = opts.checks ?? config.checks;
+  const checks = named ?? DEFAULT_CHECKS;
+  for (const c of checks) if (!ALL_CHECKS.includes(c)) throw new Error(`unknown check ${c}; available: ${ALL_CHECKS.join(", ")}`);
+  const opChecks = checks.filter((c): c is OperationCheckId => !isWebhookCheck(c));
+  const whChecks = checks.filter(isWebhookCheck);
+
+  const allOps = config.operations ?? [];
+  const allWebhooks = config.webhooks ?? [];
+  if (opts.operations) {
+    for (const id of opts.operations) if (!allOps.some((o) => o.id === id) && !allWebhooks.some((w) => w.id === id)) throw new Error(`no operation or webhook "${id}" in the config`);
+  }
+  const pick = <T extends { id: string }>(xs: T[]) => (opts.operations ? xs.filter((x) => opts.operations!.includes(x.id)) : xs);
+  const ops = await resolveOperations(config, pick(allOps));
+  const webhooks = pick(allWebhooks);
+  if (named) {
+    if (opChecks.length && ops.length === 0 && !opts.operations) throw new Error(`${opChecks.join(", ")} need operations in the config`);
+    if (whChecks.length && webhooks.length === 0 && !opts.operations) throw new Error(`${whChecks.join(", ")} need webhooks in the config`);
+  }
 
   const observations: Observation[] = [];
   for (const op of ops) {
+    if (!opChecks.length) break;
     const counter = op.counter ?? config.counter;
     if (!counter) throw new Error(`operation ${op.id} has no counter, and the config has no default counter`);
     const ctx = makeContext(config, op, counter, opts.transport);
-    for (const c of checks) observations.push(...(await CHECKS[c](ctx)));
+    for (const c of opChecks) observations.push(...(await CHECKS[c](ctx)));
+  }
+  for (const wh of webhooks) {
+    if (!whChecks.length) break;
+    const counter = wh.counter ?? config.counter;
+    if (!counter) throw new Error(`webhook ${wh.id} has no counter, and the config has no default counter`);
+    const ctx = makeWebhookContext(config, wh, counter, opts.transport);
+    for (const c of whChecks) observations.push(...(await WEBHOOK_CHECKS[c](ctx)));
   }
   const strict = opts.strict ?? config.strict ?? false;
   return { startedAt, finishedAt: new Date().toISOString(), baseUrl: config.baseUrl, strict, rows: grade(observations, { strict }) };
 }
 
-async function resolveOperations(config: Config, only?: string[]): Promise<ResolvedOperation[]> {
-  const chosen = only ? config.operations.filter((o) => only.includes(o.id)) : config.operations;
-  if (only) for (const id of only) if (!chosen.some((o) => o.id === id)) throw new Error(`no operation "${id}" in the config`);
+async function resolveOperations(config: Config, chosen: OperationConfig[]): Promise<ResolvedOperation[]> {
+  if (chosen.length === 0) return [];
   const spec = config.spec ? await loadSpec(config.spec) : undefined;
   return chosen.map((op: OperationConfig) => {
     let { method, path } = op;

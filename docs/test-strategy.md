@@ -22,3 +22,16 @@
 C8 (key expiry) has no variant of its own. Its self-test runs the safe server with a 400 ms time-to-live and states three different ones: 400 ms must pass, 1000 ms must fail as "expired too early", and 150 ms must fail as "did not expire".
 
 The CI job `action-self-test` runs this repo's own Action (`./action`) twice: on the safe reference server, where it must pass, and on `unsafe-no-lock`, where it must report C3 and C5 as Unsafe and exit 1. The CI job `playwright-fixture` runs `npm run test:playwright`, which checks the fixture against the reference server through Playwright's request context.
+
+## Webhook handler variants
+
+| Variant | Planted bug | Caught by |
+|---|---|---|
+| `safe` | none | nothing (W1-W4 pass) |
+| `unsafe-no-dedupe` | does not remember event ids | W1, W4 |
+| `unsafe-late-dedupe` | remembers an event id only after the work is done | W4 (a retry overlapping the first delivery) |
+| `unsafe-no-verify` | does not check the signature | W3 |
+| `unsafe-stale-ok` | checks the signature but not its age | W3 (old timestamp case) |
+| `unsafe-order` | a refund before its order is overwritten by the late success | W2 |
+
+`test/webhook-handler.test.ts` proves each variant behaves as designed. `test/self-test/webhooks.test.ts` runs W1-W4 on every variant (20 times each in `npm run test:repeat`), and also runs a handler with a different signature scheme through a custom signer.

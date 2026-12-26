@@ -2,7 +2,7 @@
 // function), never from the API's own replies. Reads twice after a short wait so late writes
 // are seen, as in the exactly-once proof of concept. See docs/decisions/003.
 import { fill, getPath } from "./template.js";
-import type { Counter, CountContext } from "./types.js";
+import type { Counter, CountContext, ValueReader } from "./types.js";
 
 export interface CountResult {
   count: number;
@@ -34,4 +34,14 @@ export async function readCount(counter: Counter, ctx: CountContext, settleMs = 
   await new Promise((r) => setTimeout(r, settleMs));
   const second = await readOnce(counter, ctx, timeoutMs);
   return { count: second, reads: [first, second], stable: first === second };
+}
+
+/** Read any JSON value through a ValueReader (used by W2 for the final state). */
+export async function readValue(reader: ValueReader, ctx: CountContext, timeoutMs = 10_000): Promise<unknown> {
+  if ("read" in reader) return reader.read(ctx);
+  const url = fill(reader.url, { runId: encodeURIComponent(ctx.runId), operation: encodeURIComponent(ctx.operation) });
+  const res = await fetch(url, { headers: { accept: "application/json", ...reader.headers }, signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new CounterError(`state URL answered ${res.status}`);
+  const body: unknown = await res.json();
+  return reader.path ? getPath(body, reader.path) : body;
 }
