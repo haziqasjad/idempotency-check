@@ -46,6 +46,12 @@ export interface OperationConfig {
   effect?: Effect;
   /** Overrides the run-wide counter for this operation. */
   counter?: Counter;
+  /** C3: how many requests to send at once (default 5). */
+  parallel?: number;
+  /** C5: how long the proxy holds the first reply (default 300 ms). */
+  holdMs?: number;
+  /** C5: when the retry is sent, after the first request (default 20 ms). */
+  overlapDelayMs?: number;
 }
 
 export interface Config {
@@ -62,10 +68,13 @@ export interface Config {
   spec?: string;
 }
 
-export type CheckId = "C1" | "C2";
+export type CheckId = "C1" | "C2" | "C3" | "C4" | "C5";
 export const CHECK_NAMES: Record<CheckId, string> = {
   C1: "Replay: same key, same body",
   C2: "Key reused with a different body",
+  C3: "Parallel requests with one key",
+  C4: "Lost reply, then a retry",
+  C5: "Retry overlaps a slow reply",
 };
 
 export interface Duplicates {

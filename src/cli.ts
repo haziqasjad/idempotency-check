@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// idempotency-check check --config idem.config.ts [--checks C1,C2] [--operation id] [--verbose]
+// idempotency-check check --config idem.config.ts [--checks C1,C2,...] [--operation id] [--verbose]
 // idempotency-check list --spec openapi.yaml
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -12,7 +12,7 @@ import { listOperations, loadSpec } from "./core/spec.js";
 import type { CheckId, Config } from "./core/types.js";
 
 const USAGE = `Usage:
-  idempotency-check check --config <file> [--spec <openapi>] [--checks C1,C2] [--operation <id>]... [--strict] [--verbose]
+  idempotency-check check --config <file> [--spec <openapi>] [--checks C1,C2,...] [--operation <id>]... [--strict] [--verbose]
   idempotency-check list --spec <openapi>
 
 --strict   treat "Allowed by the draft but risky" as Unsafe (a failure)

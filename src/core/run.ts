@@ -1,6 +1,9 @@
 // Run the chosen checks against each configured operation and grade the results.
 import { c1Replay } from "./checks/c1-replay.js";
 import { c2DifferentBody } from "./checks/c2-different-body.js";
+import { c3Parallel } from "./checks/c3-parallel.js";
+import { c4LostReply } from "./checks/c4-lost-reply.js";
+import { c5Overlap } from "./checks/c5-overlap.js";
 import { makeContext, resolveKey, type CheckContext, type ResolvedOperation } from "./context.js";
 import { grade } from "./grade.js";
 import { findOperation, loadSpec } from "./spec.js";
@@ -9,6 +12,9 @@ import type { CheckId, Config, Observation, OperationConfig, Report } from "./ty
 export const CHECKS: Record<CheckId, (ctx: CheckContext) => Promise<Observation[]>> = {
   C1: c1Replay,
   C2: c2DifferentBody,
+  C3: c3Parallel,
+  C4: c4LostReply,
+  C5: c5Overlap,
 };
 export const ALL_CHECKS = Object.keys(CHECKS) as CheckId[];
 
