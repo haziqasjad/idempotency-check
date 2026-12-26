@@ -1,0 +1,56 @@
+{
+  "name": "idempotency-check",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Checks that a retried, duplicated or parallel request to your API causes exactly one side effect. Reads OpenAPI; runs as a CLI, a Playwright fixture and a GitHub Action.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "idempotency-check": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "reference-server": "tsx reference-server/cli.ts",
+    "check": "tsx src/cli.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haziqasjad/idempotency-check.git"
+  },
+  "keywords": [
+    "idempotency",
+    "idempotency-key",
+    "retry",
+    "duplicate",
+    "api-testing",
+    "openapi",
+    "playwright",
+    "webhooks",
+    "mcp",
+    "payments"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}

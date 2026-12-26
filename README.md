@@ -1,0 +1,46 @@
+# idempotency-check
+
+Checks that a retried, duplicated or parallel request to your API causes **exactly one side effect**.
+
+Tell it which operations should be safe to retry and how to count their side effect. It sends replays, reused keys, parallel requests, lost replies and overlapping retries, then grades each operation **Safe**, **Safe only with a key**, **Unsafe** or **Not testable**. It reads OpenAPI and runs as a CLI, a Playwright fixture and a GitHub Action. It needs no AI model and no paid service.
+
+> **Status: early development (pre-0.1).** Nothing is published to npm yet. See [docs/why.md](docs/why.md) for the reasons behind the tool and [docs/decisions/](docs/decisions/) for the design records.
+
+## Checks (planned for v0.1)
+
+| # | Check | Passes when |
+|---|---|---|
+| C1 | Same key, same body, sent twice | The second reply matches the first; one side effect |
+| C2 | Key reused with a different body | Refused (422); no extra side effect |
+| C3 | N parallel requests with one key | One side effect; the others get a replay or 409 |
+| C4 | Reply lost after the server ran it; client retries | One side effect; the retry's answer matches |
+| C5 | Slow first request; a retry overlaps it | 409 with Retry-After (or a wait); never a false "failed" |
+| C6 | No key sent | Reported as "key required" or "duplicates allowed" |
+| C7 | Same key from two users | Two separate results; no cross-user leak |
+| C8 | Key expiry (opt-in) | The key can be reused after its time-to-live, not before |
+
+Webhook checks W1-W4 and an MCP adapter for AI payment tools are also planned.
+
+Expected status codes follow the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
+
+## Reference server
+
+`reference-server/` is a small payments API with one safe variant and several unsafe ones, each with a single planted bug. The checker's own tests run every check against it.
+
+```sh
+npm run reference-server -- --variant unsafe-no-lock --latency 200
+```
+
+## Development
+
+Requires Node 22 or later.
+
+```sh
+npm install
+npm test
+npm run typecheck
+```
+
+## Licence
+
+MIT
