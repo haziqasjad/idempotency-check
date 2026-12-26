@@ -17,6 +17,8 @@ export interface CheckContext {
   op: ResolvedOperation;
   /** The real server, for the fault proxy to forward to. */
   baseUrl: string;
+  /** Names of the configured users, in order. */
+  userNames: string[];
   /** A run id for one case; every case gets its own so counts are exact. */
   newRunId(): string;
   /** Build a request: the example body (or override) with {runId} filled, the key applied. */
@@ -32,13 +34,14 @@ export function makeContext(config: Config, op: ResolvedOperation, counter: Coun
   return {
     op,
     baseUrl: config.baseUrl,
+    userNames: Object.keys(users),
     newRunId: () => `idem-${randomUUID()}`,
     build(runId, key, opts = {}) {
       const template = opts.bodyTemplate !== undefined ? opts.bodyTemplate : op.body;
       const filled = template === undefined ? undefined : fill(template, { runId });
-      const baseHeaders = { ...userAuth(opts.user).headers, ...op.headers };
+      const baseHeaders = fill({ ...userAuth(opts.user).headers, ...op.headers }, { runId });
       const { headers, body } = applyKey(op.key, key, baseHeaders, filled);
-      return { method: op.method, url: joinUrl(opts.baseUrl ?? config.baseUrl, op.path), headers, body };
+      return { method: op.method, url: joinUrl(opts.baseUrl ?? config.baseUrl, fill(op.path, { runId })), headers, body };
     },
     send: (req) => send(req, config.timeoutMs),
     count: (runId) => readCount(counter, { runId, operation: op.id }, config.settleMs, config.timeoutMs),

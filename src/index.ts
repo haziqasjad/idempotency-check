@@ -1,5 +1,10 @@
 // Public API.
-export { runChecks, ALL_CHECKS, type RunOptions } from "./core/run.js";
+export { runChecks, ALL_CHECKS, DEFAULT_CHECKS, type RunOptions } from "./core/run.js";
+export { loadConfig, findConfig, validateConfig, ConfigError } from "./core/config.js";
+export { formatJson } from "./core/report/json.js";
+export { formatJunit } from "./core/report/junit.js";
+export { formatMarkdown } from "./core/report/markdown.js";
+export { FaultProxy, withProxy, type Fault } from "./core/proxy.js";
 export { grade } from "./core/grade.js";
 export { formatConsole } from "./core/report/console.js";
 export { loadSpec, listOperations, type SpecOperation } from "./core/spec.js";

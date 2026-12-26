@@ -52,6 +52,12 @@ export interface OperationConfig {
   holdMs?: number;
   /** C5: when the retry is sent, after the first request (default 20 ms). */
   overlapDelayMs?: number;
+  /** C6: the API documents the key as required, so "duplicates allowed" is Unsafe. */
+  requireKey?: boolean;
+  /** C8: the key's stated time-to-live in ms. C8 runs only when asked for. */
+  keyTtlMs?: number;
+  /** C8: how far before and after the time-to-live to probe (default 20% of it, at least 50 ms). */
+  expiryMarginMs?: number;
 }
 
 export interface Config {
@@ -66,16 +72,25 @@ export interface Config {
   timeoutMs?: number;
   /** Path to an OpenAPI file, to look up method and path by operationId. */
   spec?: string;
+  /** Checks to run when none are named on the command line (default C1-C7; C8 is opt-in). */
+  checks?: CheckId[];
+  /** Turn "Allowed by the draft but risky" into Unsafe (same as --strict). */
+  strict?: boolean;
 }
 
-export type CheckId = "C1" | "C2" | "C3" | "C4" | "C5";
+export type CheckId = "C1" | "C2" | "C3" | "C4" | "C5" | "C6" | "C7" | "C8";
 export const CHECK_NAMES: Record<CheckId, string> = {
   C1: "Replay: same key, same body",
   C2: "Key reused with a different body",
   C3: "Parallel requests with one key",
   C4: "Lost reply, then a retry",
   C5: "Retry overlaps a slow reply",
+  C6: "No key sent",
+  C7: "Same key from two users",
+  C8: "Key expiry",
 };
+/** Checks that run only when asked for by name (slow). */
+export const OPT_IN_CHECKS: CheckId[] = ["C8"];
 
 export interface Duplicates {
   D1: number;
@@ -107,6 +122,8 @@ export interface Observation {
   diffs?: string[];
   /** True when this case shows the rule broken. */
   failed: boolean;
+  /** A failure that only informs (C6 "duplicates allowed"): graded Safe only with a key, not Unsafe. */
+  informational?: boolean;
   /** Set when the case shows something the draft allows but that is risky (a warning). */
   risky?: string;
   /** Set when the case could not run, with the reason. */

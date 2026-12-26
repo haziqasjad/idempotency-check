@@ -23,7 +23,7 @@ Webhook checks W1-W4 and an MCP adapter for AI payment tools are also planned.
 
 Expected status codes follow the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
 
-## Usage (what works today: C1-C5)
+## Usage (what works today: C1-C8)
 
 Write a config that says how to call the operation and how to count its side effect:
 
@@ -49,8 +49,11 @@ export default config;
 ```
 
 ```sh
-npx idempotency-check check --config idem.config.ts --spec openapi.yaml
-npx idempotency-check list --spec openapi.yaml   # operations worth checking
+npx idempotency-check check --spec openapi.yaml          # finds idempotency.config.{ts,mjs,js,json}
+npx idempotency-check check -c idem.config.ts --junit reports/junit.xml --json reports/report.json --markdown summary.md
+npx idempotency-check check --checks C8                  # key expiry: opt-in, needs keyTtlMs
+npx idempotency-check list --spec openapi.yaml           # operations worth checking
+npx idempotency-check checks                             # what each check does
 ```
 
 ```
@@ -58,6 +61,10 @@ createPayment
   C1 Replay: same key, same body       Safe only with a key  without a key: 2 side effects for one intended (D1 money taken twice x1)
   C2 Key reused with a different body  Safe                  refused with 422, no extra side effect
 ```
+
+C7 needs two entries in `users`. C6 reports "key required", "deduplicated" or "duplicates allowed"; set `requireKey: true` on an operation to make "duplicates allowed" fail. C8 waits for the key's stated time-to-live (`keyTtlMs`), so it runs only when named.
+
+Reports: the console report always prints; `--json`, `--junit` and `--markdown` write the others. In JUnit, Unsafe is a failure, Not testable is skipped, and "Allowed by the draft but risky" passes with a warning property. The config is checked before anything runs, and every problem is listed in plain words.
 
 C4 and C5 run the first request through a local fault proxy. It lets your server finish, then drops the reply (C4) or holds it while a retry overlaps (C5). Tune them per operation with `parallel` (C3, default 5), `holdMs` (C5, default 300) and `overlapDelayMs` (C5, default 20).
 

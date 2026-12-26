@@ -46,7 +46,7 @@ function gradeOne(operation: string, check: CheckId, obs: Observation[], strict:
     if (risky) return strict ? row("Unsafe", `${risky} (failed because of --strict)`) : row(RISKY, risky);
     return row("Safe", firstNote(obs) ?? "passed");
   }
-  if (failedKeyed.length === 0 && keyed.length > 0) {
+  if (failedKeyed.length === 0 && (keyed.length > 0 || failedKeyless.every((o) => o.informational))) {
     return row("Safe only with a key", `without a key: ${firstNote(failedKeyless) ?? "failed"}`);
   }
   const failed = failedKeyed.length > 0 ? failedKeyed : failedKeyless;

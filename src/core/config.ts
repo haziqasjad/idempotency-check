@@ -1,0 +1,89 @@
+// Load and check the user's config file. A config is a .ts, .js, .mjs or .json file whose
+// default export (or whole content, for JSON) is a Config. .ts files load through Node 22's
+// built-in type stripping.
+import { access, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { CHECK_NAMES, type Config } from "./types.js";
+
+export const DEFAULT_CONFIG_FILES = ["idempotency.config.ts", "idempotency.config.mjs", "idempotency.config.js", "idempotency.config.json"];
+
+export class ConfigError extends Error {}
+
+/** The config file to use: the one given, or the first default name that exists. */
+export async function findConfig(given?: string, cwd = process.cwd()): Promise<string> {
+  if (given) return resolve(cwd, given);
+  for (const name of DEFAULT_CONFIG_FILES) {
+    const p = resolve(cwd, name);
+    try {
+      await access(p);
+      return p;
+    } catch {
+      // try the next name
+    }
+  }
+  throw new ConfigError(`no config file given and none found (looked for ${DEFAULT_CONFIG_FILES.join(", ")})`);
+}
+
+/** Load, apply command-line overrides (such as --spec), then check. */
+export async function loadConfig(file: string, overrides: Partial<Config> = {}): Promise<Config> {
+  let raw: unknown;
+  if (file.endsWith(".json")) {
+    raw = JSON.parse(await readFile(file, "utf8"));
+  } else {
+    const mod = (await import(pathToFileURL(file).href)) as { default?: unknown };
+    if (mod.default === undefined) throw new ConfigError(`${file} has no default export`);
+    raw = mod.default;
+  }
+  if (raw && typeof raw === "object") raw = { ...raw, ...overrides };
+  const errors = validateConfig(raw);
+  if (errors.length) throw new ConfigError(`${file} has problems:\n${errors.map((e) => `  - ${e}`).join("\n")}`);
+  return raw as Config;
+}
+
+/** Plain-language problems with a config, or an empty list. */
+export function validateConfig(raw: unknown): string[] {
+  const errs: string[] = [];
+  if (!raw || typeof raw !== "object") return ["the config must be an object"];
+  const c = raw as Record<string, unknown>;
+  if (typeof c.baseUrl !== "string" || !/^https?:\/\//.test(c.baseUrl)) errs.push("baseUrl must be an http(s) URL");
+  if (!Array.isArray(c.operations) || c.operations.length === 0) errs.push("operations must be a non-empty list");
+  const counterProblem = (v: unknown, where: string) => {
+    if (v === undefined) return;
+    const k = v as Record<string, unknown>;
+    if (!k || typeof k !== "object" || (typeof k.url !== "string" && typeof k.count !== "function")) {
+      errs.push(`${where} must have a url (string) or a count function`);
+    }
+  };
+  counterProblem(c.counter, "counter");
+  if (c.users !== undefined && (typeof c.users !== "object" || c.users === null)) errs.push("users must be an object of named users");
+  if (c.checks !== undefined) {
+    if (!Array.isArray(c.checks)) errs.push("checks must be a list such as [\"C1\", \"C2\"]");
+    else for (const ch of c.checks) if (!(String(ch) in CHECK_NAMES)) errs.push(`unknown check ${String(ch)}`);
+  }
+  const ids = new Set<string>();
+  (Array.isArray(c.operations) ? c.operations : []).forEach((op: unknown, i: number) => {
+    const o = op as Record<string, unknown>;
+    const where = `operations[${i}]`;
+    if (!o || typeof o !== "object") return errs.push(`${where} must be an object`);
+    if (typeof o.id !== "string" || !o.id) errs.push(`${where} needs an id`);
+    else if (ids.has(o.id)) errs.push(`${where}: duplicate id "${o.id}"`);
+    else ids.add(o.id);
+    if ((o.method === undefined) !== (o.path === undefined)) errs.push(`${where}: give both method and path, or neither (to look them up in the spec)`);
+    if (o.method === undefined && c.spec === undefined) errs.push(`${where}: no method/path and no spec to look them up in`);
+    if (o.key !== undefined) {
+      const k = o.key as Record<string, unknown>;
+      const okKey = k && ((k.in === "header" && typeof k.name === "string") || (k.in === "body" && typeof k.path === "string"));
+      if (!okKey) errs.push(`${where}.key must be { in: "header", name } or { in: "body", path }`);
+    }
+    if (!JSON.stringify([o.body ?? null, o.headers ?? null, o.path ?? null]).includes("{runId}")) {
+      errs.push(`${where} has no {runId} placeholder in its body, headers or path, so side effects cannot be counted per case`);
+    }
+    counterProblem(o.counter, `${where}.counter`);
+    if (o.counter === undefined && c.counter === undefined) errs.push(`${where} has no counter and the config has no default counter`);
+    for (const n of ["parallel", "holdMs", "overlapDelayMs", "keyTtlMs", "expiryMarginMs"]) {
+      if (o[n] !== undefined && (typeof o[n] !== "number" || (o[n] as number) < 0)) errs.push(`${where}.${n} must be a non-negative number`);
+    }
+  });
+  return errs;
+}
