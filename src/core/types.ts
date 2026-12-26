@@ -1,0 +1,125 @@
+// Shared types: the user's config, what a check observes, and the grades.
+
+/** Where the idempotency key travels: a header, or a field in the JSON body (dot path). */
+export type KeyLocation = { in: "header"; name: string } | { in: "body"; path: string };
+
+export interface UserAuth {
+  /** Headers that authenticate this user, for example { Authorization: "Bearer ..." }. */
+  headers?: Record<string, string>;
+}
+
+export interface CountContext {
+  /** The run id placed in this case's requests wherever the example body says {runId}. */
+  runId: string;
+  /** The operation being checked. */
+  operation: string;
+}
+
+/**
+ * The oracle: how to count the side effect of one case. Either a URL that returns a count
+ * (with {runId} filled in) or a function. See docs/decisions/003-counting-side-effects.md.
+ */
+export type Counter =
+  | { url: string; path?: string; headers?: Record<string, string> }
+  | { count: (ctx: CountContext) => number | Promise<number> };
+
+/** What the count means, which decides the duplicate type an extra one is reported as. */
+export type Effect = "charge" | "hold" | "record";
+
+export interface OperationConfig {
+  /** A name for the report; also an OpenAPI operationId when a spec is given. */
+  id: string;
+  /** HTTP method and path. Optional when the spec has this operationId. */
+  method?: string;
+  path?: string;
+  /** Example JSON body. Strings may contain {runId}, which every case fills with its own run id. */
+  body?: unknown;
+  /** Extra headers sent with every request of this operation. */
+  headers?: Record<string, string>;
+  /** Default: header Idempotency-Key. */
+  key?: KeyLocation;
+  /** Dot paths in the reply body that may differ on a replay (for example "meta.request_id"). */
+  changingFields?: string[];
+  /** Body for C2. A value, or a function of the filled first body. Default: change one field. */
+  differentBody?: unknown | ((first: unknown) => unknown);
+  /** Default "charge": an extra one is reported as D1 (money taken twice). */
+  effect?: Effect;
+  /** Overrides the run-wide counter for this operation. */
+  counter?: Counter;
+}
+
+export interface Config {
+  baseUrl: string;
+  operations: OperationConfig[];
+  counter?: Counter;
+  /** Named users. The first one is used unless a check needs two. */
+  users?: Record<string, UserAuth>;
+  /** Wait before the second count read, in ms (default 250). */
+  settleMs?: number;
+  /** Per-request timeout, in ms (default 10000). */
+  timeoutMs?: number;
+  /** Path to an OpenAPI file, to look up method and path by operationId. */
+  spec?: string;
+}
+
+export type CheckId = "C1" | "C2";
+export const CHECK_NAMES: Record<CheckId, string> = {
+  C1: "Replay: same key, same body",
+  C2: "Key reused with a different body",
+};
+
+export interface Duplicates {
+  D1: number;
+  D2: number;
+  D3: number;
+  D4: number;
+  D5: number;
+}
+
+export interface SentSummary {
+  label: string;
+  status: number;
+  ms: number;
+}
+
+/** What one case of one check saw. Checks only observe; grade.ts decides. */
+export interface Observation {
+  check: CheckId;
+  operation: string;
+  /** Whether this case sent an idempotency key. */
+  keyed: boolean;
+  runId: string;
+  requests: SentSummary[];
+  /** Side effects the counter saw, and how many were intended. */
+  count?: number;
+  intended: number;
+  /** For keyed replays: whether the retry's answer differed from the first (D5). */
+  differentAnswer?: boolean;
+  diffs?: string[];
+  /** True when this case shows the rule broken. */
+  failed: boolean;
+  /** Set when the case could not run, with the reason. */
+  notTestable?: string;
+  dup: Duplicates;
+  /** Plain sentences for the report. */
+  notes: string[];
+}
+
+export type Grade = "Safe" | "Safe only with a key" | "Unsafe" | "Not testable";
+
+export interface GradeRow {
+  operation: string;
+  check: CheckId;
+  grade: Grade;
+  /** One-line reason shown next to the grade. */
+  reason: string;
+  dup: Duplicates;
+  observations: Observation[];
+}
+
+export interface Report {
+  startedAt: string;
+  finishedAt: string;
+  baseUrl: string;
+  rows: GradeRow[];
+}

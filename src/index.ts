@@ -1,0 +1,19 @@
+// Public API.
+export { runChecks, ALL_CHECKS, type RunOptions } from "./core/run.js";
+export { grade } from "./core/grade.js";
+export { formatConsole } from "./core/report/console.js";
+export { loadSpec, listOperations, type SpecOperation } from "./core/spec.js";
+export { readCount, CounterError } from "./core/counter.js";
+export { compareReplies } from "./core/compare.js";
+export {
+  DNAMES,
+  DTYPES,
+  duplicatesFromCount,
+  duplicatesFromLedger,
+  type RawCounts,
+} from "./core/duplicates.js";
+export * from "./core/types.js";
+
+import type { Config } from "./core/types.js";
+/** Identity helper so a config file gets type checking: export default defineConfig({...}). */
+export const defineConfig = (c: Config): Config => c;

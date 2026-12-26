@@ -1,0 +1,48 @@
+openapi: 3.1.0
+info:
+  title: idempotency-check reference server
+  version: 0.1.0
+  description: A small payments API used as the checker's self-test. Variants have planted bugs.
+paths:
+  /payments:
+    post:
+      operationId: createPayment
+      summary: Take a payment
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, currency]
+              properties:
+                amount: { type: integer, minimum: 1 }
+                currency: { type: string, minLength: 3, maxLength: 3 }
+                reference: { type: string }
+      responses:
+        "201": { description: Payment made }
+        "400": { description: Missing key or invalid body }
+        "409": { description: A request with this key is still in progress }
+        "422": { description: Key already used with a different body }
+  /admin/payments:
+    get:
+      operationId: listPayments
+      summary: Count payments by reference (the checker's counter)
+      parameters:
+        - { name: reference, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Count and list }
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200": { description: OK }
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string }

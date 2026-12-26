@@ -23,6 +23,44 @@ Webhook checks W1-W4 and an MCP adapter for AI payment tools are also planned.
 
 Expected status codes follow the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
 
+## Usage (what works today: C1 and C2)
+
+Write a config that says how to call the operation and how to count its side effect:
+
+```ts
+// idem.config.ts
+import type { Config } from "idempotency-check";
+
+const config: Config = {
+  baseUrl: "http://localhost:3000",
+  users: { alice: { headers: { Authorization: "Bearer test-token" } } },
+  // The oracle: a URL that returns how many side effects carry this run id.
+  counter: { url: "http://localhost:3000/admin/payments?reference={runId}", path: "count" },
+  operations: [
+    {
+      id: "createPayment", // an operationId from your spec, or give method and path
+      body: { amount: 500, currency: "usd", reference: "{runId}" },
+      // key: { in: "body", path: "payment_id" },   // when the key is a body field
+      // changingFields: ["meta.request_id"],        // allowed to differ on a replay
+    },
+  ],
+};
+export default config;
+```
+
+```sh
+npx idempotency-check check --config idem.config.ts --spec openapi.yaml
+npx idempotency-check list --spec openapi.yaml   # operations worth checking
+```
+
+```
+createPayment
+  C1 Replay: same key, same body       Safe only with a key  without a key: 2 side effects for one intended (D1 money taken twice x1)
+  C2 Key reused with a different body  Safe                  refused with 422, no extra side effect
+```
+
+The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe.
+
 ## Reference server
 
 `reference-server/` is a small payments API with one safe variant and several unsafe ones, each with a single planted bug. The checker's own tests run every check against it.

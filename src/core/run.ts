@@ -1,0 +1,52 @@
+// Run the chosen checks against each configured operation and grade the results.
+import { c1Replay } from "./checks/c1-replay.js";
+import { c2DifferentBody } from "./checks/c2-different-body.js";
+import { makeContext, resolveKey, type CheckContext, type ResolvedOperation } from "./context.js";
+import { grade } from "./grade.js";
+import { findOperation, loadSpec } from "./spec.js";
+import type { CheckId, Config, Observation, OperationConfig, Report } from "./types.js";
+
+export const CHECKS: Record<CheckId, (ctx: CheckContext) => Promise<Observation[]>> = {
+  C1: c1Replay,
+  C2: c2DifferentBody,
+};
+export const ALL_CHECKS = Object.keys(CHECKS) as CheckId[];
+
+export interface RunOptions {
+  checks?: CheckId[];
+  /** Only these operation ids. */
+  operations?: string[];
+}
+
+export async function runChecks(config: Config, opts: RunOptions = {}): Promise<Report> {
+  const startedAt = new Date().toISOString();
+  const checks = opts.checks ?? ALL_CHECKS;
+  for (const c of checks) if (!(c in CHECKS)) throw new Error(`unknown check ${c}; available: ${ALL_CHECKS.join(", ")}`);
+  const ops = await resolveOperations(config, opts.operations);
+
+  const observations: Observation[] = [];
+  for (const op of ops) {
+    const counter = op.counter ?? config.counter;
+    if (!counter) throw new Error(`operation ${op.id} has no counter, and the config has no default counter`);
+    const ctx = makeContext(config, op, counter);
+    for (const c of checks) observations.push(...(await CHECKS[c](ctx)));
+  }
+  return { startedAt, finishedAt: new Date().toISOString(), baseUrl: config.baseUrl, rows: grade(observations) };
+}
+
+async function resolveOperations(config: Config, only?: string[]): Promise<ResolvedOperation[]> {
+  const chosen = only ? config.operations.filter((o) => only.includes(o.id)) : config.operations;
+  if (only) for (const id of only) if (!chosen.some((o) => o.id === id)) throw new Error(`no operation "${id}" in the config`);
+  const spec = config.spec ? await loadSpec(config.spec) : undefined;
+  return chosen.map((op: OperationConfig) => {
+    let { method, path } = op;
+    if ((!method || !path) && spec) {
+      const found = findOperation(spec, op.id);
+      if (!found) throw new Error(`operation "${op.id}" has no method/path and is not an operationId in ${config.spec}`);
+      method ??= found.method;
+      path ??= found.path;
+    }
+    if (!method || !path) throw new Error(`operation "${op.id}" needs method and path (or a spec with that operationId)`);
+    return { ...op, method: method.toUpperCase(), path, key: resolveKey(op) };
+  });
+}
