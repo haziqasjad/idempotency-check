@@ -15,10 +15,12 @@ export interface ResolvedOperation extends OperationConfig {
 
 export interface CheckContext {
   op: ResolvedOperation;
+  /** The real server, for the fault proxy to forward to. */
+  baseUrl: string;
   /** A run id for one case; every case gets its own so counts are exact. */
   newRunId(): string;
   /** Build a request: the example body (or override) with {runId} filled, the key applied. */
-  build(runId: string, key: string | undefined, opts?: { bodyTemplate?: unknown; user?: string }): OutRequest;
+  build(runId: string, key: string | undefined, opts?: { bodyTemplate?: unknown; user?: string; baseUrl?: string }): OutRequest;
   send(req: OutRequest): Promise<Reply>;
   count(runId: string): Promise<CountResult>;
 }
@@ -29,13 +31,14 @@ export function makeContext(config: Config, op: ResolvedOperation, counter: Coun
   const userAuth = (name?: string): UserAuth => (name ? users[name] : firstUser ? users[firstUser] : undefined) ?? {};
   return {
     op,
+    baseUrl: config.baseUrl,
     newRunId: () => `idem-${randomUUID()}`,
     build(runId, key, opts = {}) {
       const template = opts.bodyTemplate !== undefined ? opts.bodyTemplate : op.body;
       const filled = template === undefined ? undefined : fill(template, { runId });
       const baseHeaders = { ...userAuth(opts.user).headers, ...op.headers };
       const { headers, body } = applyKey(op.key, key, baseHeaders, filled);
-      return { method: op.method, url: joinUrl(config.baseUrl, op.path), headers, body };
+      return { method: op.method, url: joinUrl(opts.baseUrl ?? config.baseUrl, op.path), headers, body };
     },
     send: (req) => send(req, config.timeoutMs),
     count: (runId) => readCount(counter, { runId, operation: op.id }, config.settleMs, config.timeoutMs),

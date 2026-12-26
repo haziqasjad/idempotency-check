@@ -20,3 +20,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+  timing-repeat:
+    # C3-C5 depend on timing: each variant runs 20 times and must give the same grade every time.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:repeat

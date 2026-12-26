@@ -23,7 +23,7 @@ Webhook checks W1-W4 and an MCP adapter for AI payment tools are also planned.
 
 Expected status codes follow the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
 
-## Usage (what works today: C1 and C2)
+## Usage (what works today: C1-C5)
 
 Write a config that says how to call the operation and how to count its side effect:
 
@@ -58,6 +58,8 @@ createPayment
   C1 Replay: same key, same body       Safe only with a key  without a key: 2 side effects for one intended (D1 money taken twice x1)
   C2 Key reused with a different body  Safe                  refused with 422, no extra side effect
 ```
+
+C4 and C5 run the first request through a local fault proxy. It lets your server finish, then drops the reply (C4) or holds it while a retry overlaps (C5). Tune them per operation with `parallel` (C3, default 5), `holdMs` (C5, default 300) and `overlapDelayMs` (C5, default 20).
 
 The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe. "Allowed by the draft but risky" is a warning; add `--strict` to make it fail the run.
 
