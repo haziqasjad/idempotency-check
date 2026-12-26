@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readCount, type CountResult } from "./counter.js";
 import { applyKey, DEFAULT_KEY } from "./key.js";
-import { send, type OutRequest, type Reply } from "./request.js";
+import { fetchTransport, type OutRequest, type Reply, type Transport } from "./request.js";
 import { fill } from "./template.js";
 import type { Config, Counter, KeyLocation, OperationConfig, UserAuth } from "./types.js";
 
@@ -27,7 +27,7 @@ export interface CheckContext {
   count(runId: string): Promise<CountResult>;
 }
 
-export function makeContext(config: Config, op: ResolvedOperation, counter: Counter): CheckContext {
+export function makeContext(config: Config, op: ResolvedOperation, counter: Counter, transport: Transport = fetchTransport): CheckContext {
   const users = config.users ?? {};
   const firstUser = Object.keys(users)[0];
   const userAuth = (name?: string): UserAuth => (name ? users[name] : firstUser ? users[firstUser] : undefined) ?? {};
@@ -43,7 +43,7 @@ export function makeContext(config: Config, op: ResolvedOperation, counter: Coun
       const { headers, body } = applyKey(op.key, key, baseHeaders, filled);
       return { method: op.method, url: joinUrl(opts.baseUrl ?? config.baseUrl, fill(op.path, { runId })), headers, body };
     },
-    send: (req) => send(req, config.timeoutMs),
+    send: (req) => transport(req, config.timeoutMs ?? 10_000),
     count: (runId) => readCount(counter, { runId, operation: op.id }, config.settleMs, config.timeoutMs),
   };
 }

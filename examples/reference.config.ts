@@ -4,14 +4,16 @@
 // Add --json, --junit or --markdown with a file name to write those reports too.
 import type { Config } from "../src/index.ts";
 
+const base = process.env.BASE_URL ?? "http://127.0.0.1:4020";
+
 const config: Config = {
-  baseUrl: process.env.BASE_URL ?? "http://127.0.0.1:4020",
+  baseUrl: base,
   // Two users, so C7 can check that keys are scoped per user.
   users: {
     alice: { headers: { Authorization: "Bearer alice" } },
     bob: { headers: { Authorization: "Bearer bob" } },
   },
-  counter: { url: "http://127.0.0.1:4020/admin/payments?reference={runId}", path: "count" },
+  counter: { url: `${base}/admin/payments?reference={runId}`, path: "count" },
   operations: [
     {
       id: "createPayment", // method and path come from the spec

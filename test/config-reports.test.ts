@@ -56,6 +56,7 @@ describe("loading a config file", () => {
     await writeFile(join(dir, "bad.json"), JSON.stringify({ operations: [] }));
     await assert.rejects(loadConfig(join(dir, "bad.json")), (e: unknown) => e instanceof ConfigError && /baseUrl/.test(e.message) && /operations/.test(e.message));
     await assert.rejects(findConfig(undefined, tmpdir() + "/does-not-exist"), ConfigError);
+    await assert.rejects(findConfig("missing.json", dir), /config file not found/);
   });
 });
 

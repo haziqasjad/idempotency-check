@@ -32,9 +32,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:repeat
-  self-check-report:
-    # Runs the built CLI against the reference server and publishes its reports:
-    # Markdown in the job summary, JUnit and JSON as an artifact.
+  playwright-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,18 +42,64 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - name: Start the reference server (safe variant)
+      - run: npm run test:playwright
+
+  action-self-test:
+    # The Action from this repo (./action) checks the reference server: it must pass on the
+    # safe variant and catch the planted bug in unsafe-no-lock.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start reference servers (safe on 4020, unsafe-no-lock on 4021)
         run: |
           npx tsx reference-server/cli.ts --variant safe --port 4020 --latency 100 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4020/health && break; sleep 1; done
-      - name: Run all checks and write the reports
-        run: >
-          node dist/cli.js check --config examples/reference.config.ts --spec reference-server/openapi.yaml
-          --checks C1,C2,C3,C4,C5,C6,C7
-          --json reports/report.json --junit reports/junit.xml --markdown "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
+          npx tsx reference-server/cli.ts --variant unsafe-no-lock --port 4021 --latency 100 &
+          for port in 4020 4021; do
+            for i in $(seq 1 30); do curl -sf "http://127.0.0.1:$port/health" && break; sleep 1; done
+          done
+
+      - name: Action on the safe variant (with the opt-in test reporter)
+        id: safe
+        uses: ./action
         with:
-          name: idempotency-check-reports
-          path: reports/
+          config: examples/reference.config.ts
+          spec: reference-server/openapi.yaml
+          artifact-name: reports-safe
+          test-reporter: "true"
+        env:
+          BASE_URL: http://127.0.0.1:4020
+
+      - name: Action on unsafe-no-lock (must find Unsafe grades)
+        id: unsafe
+        uses: ./action
+        with:
+          config: examples/reference.config.ts
+          spec: reference-server/openapi.yaml
+          checks: C1,C3,C5
+          artifact-name: reports-unsafe-no-lock
+          reports-dir: reports-unsafe
+          fail-on-unsafe: "false"
+        env:
+          BASE_URL: http://127.0.0.1:4021
+
+      - name: Both results are as designed
+        env:
+          SAFE: ${{ steps.safe.outputs.exit-code }}
+          UNSAFE: ${{ steps.unsafe.outputs.exit-code }}
+          UNSAFE_JSON: ${{ steps.unsafe.outputs.report-json }}
+        run: |
+          echo "safe exit code: $SAFE, unsafe-no-lock exit code: $UNSAFE"
+          test "$SAFE" = "0"
+          test "$UNSAFE" = "1"
+          node -e '
+            const r = require(process.env.UNSAFE_JSON);
+            const g = Object.fromEntries(r.rows.map((x) => [x.check, x.grade]));
+            console.log(g);
+            if (g.C1 !== "Safe" || g.C3 !== "Unsafe" || g.C5 !== "Unsafe") process.exit(1);
+          '

@@ -70,6 +70,41 @@ C4 and C5 run the first request through a local fault proxy. It lets your server
 
 The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe. "Allowed by the draft but risky" is a warning; add `--strict` to make it fail the run.
 
+## Playwright fixture
+
+`@playwright/test` is an optional peer dependency. Requests go through Playwright's `request` context, so they appear in traces.
+
+```ts
+import { test } from "idempotency-check/playwright";
+
+test.use({ idempotencyConfig: "idempotency.config.ts" }); // or a Config object
+
+test("payments are retry-safe", async ({ idem }) => {
+  await idem.check("createPayment", { checks: ["C1", "C3", "C4"] }); // fails the test on any Unsafe grade
+});
+
+test("grades without failing", async ({ idem }) => {
+  const report = await idem.run("createPayment");
+  // report.rows: one grade per check
+});
+```
+
+Both attach the Markdown and JSON reports to the test. An operation can also be passed inline: `idem.check({ id, method, path, body })`.
+
+## GitHub Action
+
+```yaml
+- uses: haziqasjad/idempotency-check/action@main # pin to a release tag or commit once released
+  with:
+    config: idempotency.config.ts
+    spec: openapi.yaml
+    # checks: C1,C2,C3
+    # strict: "true"
+    # test-reporter: "true"   # opt-in: show JUnit results with dorny/test-reporter (pinned to a commit SHA)
+```
+
+By default the Action writes the Markdown report to the job summary and uploads JSON, JUnit and Markdown as an artifact. It fails the step on any Unsafe grade (`fail-on-unsafe: "false"` to only report). Outputs: `exit-code` and `report-json`. Every action it uses is pinned to a full commit SHA. See [decision 008](docs/decisions/008-action-reports-and-pinning.md).
+
 ## Reference server
 
 `reference-server/` is a small payments API with one safe variant and several unsafe ones, each with a single planted bug. The checker's own tests run every check against it.
@@ -84,7 +119,9 @@ Requires Node 22 or later.
 
 ```sh
 npm install
-npm test
+npm test                 # unit tests and the self-test
+npm run test:playwright  # the Playwright fixture
+npm run test:repeat      # timing checks, 20 runs per variant
 npm run typecheck
 ```
 

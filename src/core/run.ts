@@ -9,6 +9,7 @@ import { c7CrossUser } from "./checks/c7-cross-user.js";
 import { c8Expiry } from "./checks/c8-expiry.js";
 import { makeContext, resolveKey, type CheckContext, type ResolvedOperation } from "./context.js";
 import { grade } from "./grade.js";
+import type { Transport } from "./request.js";
 import { findOperation, loadSpec } from "./spec.js";
 import { OPT_IN_CHECKS, type CheckId, type Config, type Observation, type OperationConfig, type Report } from "./types.js";
 
@@ -32,6 +33,8 @@ export interface RunOptions {
   operations?: string[];
   /** Turn "Allowed by the draft but risky" warnings into Unsafe. */
   strict?: boolean;
+  /** How requests are sent (default: fetch). The Playwright fixture passes its own. */
+  transport?: Transport;
 }
 
 export async function runChecks(config: Config, opts: RunOptions = {}): Promise<Report> {
@@ -44,7 +47,7 @@ export async function runChecks(config: Config, opts: RunOptions = {}): Promise<
   for (const op of ops) {
     const counter = op.counter ?? config.counter;
     if (!counter) throw new Error(`operation ${op.id} has no counter, and the config has no default counter`);
-    const ctx = makeContext(config, op, counter);
+    const ctx = makeContext(config, op, counter, opts.transport);
     for (const c of checks) observations.push(...(await CHECKS[c](ctx)));
   }
   const strict = opts.strict ?? config.strict ?? false;

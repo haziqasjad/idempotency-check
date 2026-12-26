@@ -10,6 +10,8 @@ export { formatConsole } from "./core/report/console.js";
 export { loadSpec, listOperations, type SpecOperation } from "./core/spec.js";
 export { readCount, CounterError } from "./core/counter.js";
 export { compareReplies } from "./core/compare.js";
+export { fetchTransport, type Transport, type OutRequest, type Reply } from "./core/request.js";
+export { formatConsole as formatConsoleReport } from "./core/report/console.js";
 export {
   DNAMES,
   DTYPES,
