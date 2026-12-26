@@ -12,9 +12,13 @@
 | Variant | Planted bug | Caught by |
 |---|---|---|
 | `safe` | none | nothing (every check passes) |
-| `keyed` | key optional; no key means a new payment | C1 grades it "Safe only with a key"; C6 |
+| `keyed` | key optional; no key means a new payment | C1 and C4 grade it "Safe only with a key"; C6 reports "duplicates allowed" (Unsafe with `requireKey`) |
 | `unsafe-new-key` | ignores the client's key | C1, C2, C3, C4, C5 |
 | `unsafe-no-lock` | saves the key after the work, so races go through | C3, C5 |
-| `unsafe-no-scope` | keys shared across users | C7 |
+| `unsafe-no-scope` | keys shared across users | C7 (a security finding) |
 | `unsafe-wrong-replay` | one payment, but the retry gets a different id | C1, C4; C5 too when the server is fast (the retry gets a replay instead of 409) |
 | `unsafe-no-fingerprint` | different body with a reused key gets the old reply | C2: "Allowed by the draft but risky" (warning), Unsafe with `--strict` (decision 007) |
+
+C8 (key expiry) has no variant of its own. Its self-test runs the safe server with a 400 ms time-to-live and states three different ones: 400 ms must pass, 1000 ms must fail as "expired too early", and 150 ms must fail as "did not expire".
+
+The CI job `self-check-report` runs the built CLI against the safe reference server. It writes the Markdown report into the job summary and uploads the JUnit and JSON reports as an artifact.

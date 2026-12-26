@@ -32,3 +32,30 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:repeat
+  self-check-report:
+    # Runs the built CLI against the reference server and publishes its reports:
+    # Markdown in the job summary, JUnit and JSON as an artifact.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start the reference server (safe variant)
+        run: |
+          npx tsx reference-server/cli.ts --variant safe --port 4020 --latency 100 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4020/health && break; sleep 1; done
+      - name: Run all checks and write the reports
+        run: >
+          node dist/cli.js check --config examples/reference.config.ts --spec reference-server/openapi.yaml
+          --checks C1,C2,C3,C4,C5,C6,C7
+          --json reports/report.json --junit reports/junit.xml --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: idempotency-check-reports
+          path: reports/

@@ -23,7 +23,7 @@ export type Variant = (typeof VARIANTS)[number];
 /** What each variant does wrong (the planted bug), and which check is meant to catch it. */
 export const PLANTED: Record<Variant, { bug: string; caughtBy: string[] }> = {
   safe: { bug: "None. Key required, first answer replayed, different body refused, conflict while in progress, keys scoped per user, keys expire.", caughtBy: [] },
-  keyed: { bug: "None, but the key is optional: a request without one is always a new payment.", caughtBy: ["C1 (grade: Safe only with a key)", "C6"] },
+  keyed: { bug: "None, but the key is optional: a request without one is always a new payment.", caughtBy: ["C1 and C4 (grade: Safe only with a key)", "C6 (duplicates allowed; Unsafe with requireKey)"] },
   "unsafe-new-key": { bug: "Ignores the client's key, so every request is a new payment.", caughtBy: ["C1", "C2", "C3", "C4", "C5"] },
   "unsafe-no-lock": { bug: "Saves the key only after the payment is made, so parallel or overlapping requests with one key all go through.", caughtBy: ["C3", "C5"] },
   "unsafe-no-scope": { bug: "Keys are shared by all users, so one user can be sent another user's reply.", caughtBy: ["C7"] },
