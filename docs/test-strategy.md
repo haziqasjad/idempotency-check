@@ -21,4 +21,4 @@
 
 C8 (key expiry) has no variant of its own. Its self-test runs the safe server with a 400 ms time-to-live and states three different ones: 400 ms must pass, 1000 ms must fail as "expired too early", and 150 ms must fail as "did not expire".
 
-The CI job `self-check-report` runs the built CLI against the safe reference server. It writes the Markdown report into the job summary and uploads the JUnit and JSON reports as an artifact.
+The CI job `action-self-test` runs this repo's own Action (`./action`) twice: on the safe reference server, where it must pass, and on `unsafe-no-lock`, where it must report C3 and C5 as Unsafe and exit 1. The CI job `playwright-fixture` runs `npm run test:playwright`, which checks the fixture against the reference server through Playwright's request context.

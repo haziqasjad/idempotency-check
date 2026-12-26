@@ -4,3 +4,6 @@ coverage/
 *.log
 .env
 .env.*
+test-results/
+playwright-report/
+idempotency-check-reports/

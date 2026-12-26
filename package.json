@@ -15,6 +15,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./playwright": {
+      "types": "./dist/playwright.d.ts",
+      "default": "./dist/playwright.js"
     }
   },
   "files": [
@@ -28,7 +32,8 @@
     "test": "node --import tsx --test --test-reporter=spec \"test/**/*.test.ts\"",
     "reference-server": "tsx reference-server/cli.ts",
     "check": "tsx src/cli.ts",
-    "test:repeat": "IDEM_REPEAT=20 node --import tsx --test --test-reporter=spec test/self-test/c3-c5.test.ts"
+    "test:repeat": "IDEM_REPEAT=20 node --import tsx --test --test-reporter=spec test/self-test/c3-c5.test.ts",
+    "test:playwright": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -47,11 +52,20 @@
     "payments"
   ],
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   },
   "dependencies": {
     "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
   }
 }

@@ -12,7 +12,15 @@ export class ConfigError extends Error {}
 
 /** The config file to use: the one given, or the first default name that exists. */
 export async function findConfig(given?: string, cwd = process.cwd()): Promise<string> {
-  if (given) return resolve(cwd, given);
+  if (given) {
+    const p = resolve(cwd, given);
+    try {
+      await access(p);
+    } catch {
+      throw new ConfigError(`config file not found: ${p}`);
+    }
+    return p;
+  }
   for (const name of DEFAULT_CONFIG_FILES) {
     const p = resolve(cwd, name);
     try {
