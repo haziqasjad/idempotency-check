@@ -1,6 +1,6 @@
 # 004. How a lost reply is simulated
 
-Status: **Proposed, waiting for a decision.** The plan describes this choice, but it is not yet in the list of decided choices.
+Status: Accepted, 27 Dec 2026
 
 ## Context
 Check C4 (and the MCP adapter) needs this situation: the server ran the request, but the reply never reached the client, so the client retries with the same key. That has to be reproduced against a real server.
@@ -10,8 +10,8 @@ Check C4 (and the MCP adapter) needs this situation: the server ran the request,
 2. A mock or stub of the server that pretends the reply was lost.
 3. Client-side abort only (cancel the request after sending it).
 
-## Proposed decision
-Option 1, a local proxy that drops the reply only after the server has answered. It is a port of the proof of concept's stdio fault proxy, moved to HTTP.
+## Decision
+Option 1: a local proxy that drops the reply only after the server has answered. It is a port of the proof of concept's stdio fault proxy, moved to HTTP.
 
 ## Why
 - A mock (option 2) tests the mock, not the user's server.

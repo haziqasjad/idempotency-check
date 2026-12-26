@@ -1,6 +1,6 @@
 # 005. Where the key lives, and what "same answer" ignores
 
-Status: **Proposed, waiting for a decision.** The plan describes this choice, but it is not yet in the list of decided choices.
+Status: Accepted, 27 Dec 2026
 
 ## Context
 Most APIs send the key in a header (`Idempotency-Key`, per the IETF draft and Spree). Some dedupe on a client-supplied body field instead, for example Hyperswitch's `payment_id`. C1 also needs a rule for when a replayed answer counts as the "same" as the first.
@@ -13,7 +13,7 @@ Most APIs send the key in a header (`Idempotency-Key`, per the IETF draft and Sp
 1. Byte-for-byte equal body and status.
 2. Equal status and equal JSON body, leaving out fields the user marks as changing (dot paths such as `meta.request_id`). Headers are not compared.
 
-## Proposed decision
+## Decision
 Key: option 2. Same answer: option 2.
 
 ## Why
