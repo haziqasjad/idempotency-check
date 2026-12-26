@@ -98,6 +98,8 @@ export interface Observation {
   diffs?: string[];
   /** True when this case shows the rule broken. */
   failed: boolean;
+  /** Set when the case shows something the draft allows but that is risky (a warning). */
+  risky?: string;
   /** Set when the case could not run, with the reason. */
   notTestable?: string;
   dup: Duplicates;
@@ -105,7 +107,12 @@ export interface Observation {
   notes: string[];
 }
 
-export type Grade = "Safe" | "Safe only with a key" | "Unsafe" | "Not testable";
+/**
+ * "Allowed by the draft but risky" is a warning: the server did something the IETF draft
+ * permits but that can mislead a caller. It fails only with --strict. See decision 007.
+ */
+export type Grade = "Safe" | "Safe only with a key" | "Allowed by the draft but risky" | "Unsafe" | "Not testable";
+export const RISKY: Grade = "Allowed by the draft but risky";
 
 export interface GradeRow {
   operation: string;
@@ -121,5 +128,7 @@ export interface Report {
   startedAt: string;
   finishedAt: string;
   baseUrl: string;
+  /** Whether warnings were turned into failures. */
+  strict: boolean;
   rows: GradeRow[];
 }

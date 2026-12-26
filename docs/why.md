@@ -20,6 +20,7 @@ You tell it which operations should be safe to retry and how to count their side
 |---|---|
 | Safe | One side effect in every case, with or without a key |
 | Safe only with a key | Duplicates happen without a key, never with one |
+| Allowed by the draft but risky | Something the draft permits but that can mislead a caller, such as replaying the first answer when a key is reused with a different body. A warning; `--strict` makes it a failure |
 | Unsafe | Duplicates or a wrong answer even with a key |
 | Not testable | The case could not run, with the reason shown |
 

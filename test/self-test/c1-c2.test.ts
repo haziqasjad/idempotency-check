@@ -5,6 +5,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { runChecks } from "../../src/core/run.js";
+import { createServer } from "node:http";
 import type { CheckId, Config, Grade, OperationConfig } from "../../src/core/types.js";
 import { VARIANTS, type ReferenceServerOptions, type Variant } from "../../reference-server/server.js";
 import { withServer } from "../helpers.js";
@@ -16,7 +17,8 @@ const EXPECTED: Record<Variant, Record<"C1" | "C2", Grade>> = {
   "unsafe-no-lock": { C1: "Safe", C2: "Safe" },
   "unsafe-no-scope": { C1: "Safe", C2: "Safe" },
   "unsafe-wrong-replay": { C1: "Unsafe", C2: "Safe" },
-  "unsafe-no-fingerprint": { C1: "Safe", C2: "Unsafe" },
+  // Draft-09 section 2.4 allows this replay; it is a warning unless --strict (decision 007).
+  "unsafe-no-fingerprint": { C1: "Safe", C2: "Allowed by the draft but risky" },
 };
 
 function configFor(base: string, op: Partial<OperationConfig> = {}): Config {
@@ -29,9 +31,9 @@ function configFor(base: string, op: Partial<OperationConfig> = {}): Config {
   };
 }
 
-async function grades(server: ReferenceServerOptions, op?: Partial<OperationConfig>) {
+async function grades(server: ReferenceServerOptions, op?: Partial<OperationConfig>, strict = false) {
   return withServer(server, async (base) => {
-    const report = await runChecks(configFor(base, op), { checks: ["C1", "C2"] });
+    const report = await runChecks(configFor(base, op), { checks: ["C1", "C2"], strict });
     const by = (c: CheckId) => report.rows.find((r) => r.check === c)!;
     return { C1: by("C1"), C2: by("C2") };
   });
@@ -83,9 +85,52 @@ describe("what the report says", () => {
     assert.match(keyless.notes.join(" "), /refused without a key \(400\)/);
   });
 
-  test("unsafe-no-fingerprint: C2 calls it a silent replay", async () => {
+  test("unsafe-no-fingerprint: C2 warns that the draft allows the replay, and why it is risky", async () => {
     const g = await grades({ variant: "unsafe-no-fingerprint" });
-    assert.match(g.C2.reason, /silent replay/);
+    assert.match(g.C2.reason, /draft-09 section 2\.4 allows this/);
+    assert.match(g.C2.reason, /told its changed request went through/);
+  });
+
+  test("--strict: the warning becomes Unsafe; nothing else changes", async () => {
+    for (const variant of VARIANTS) {
+      const g = await grades({ variant }, undefined, true);
+      const want = (x: Grade): Grade => (x === "Allowed by the draft but risky" ? "Unsafe" : x);
+      assert.equal(g.C1.grade, want(EXPECTED[variant].C1), `${variant} C1`);
+      assert.equal(g.C2.grade, want(EXPECTED[variant].C2), `${variant} C2`);
+    }
+  });
+
+  test("a 2xx that is not a replay of the first answer stays Unsafe (possible silent overwrite)", async () => {
+    // One record per reference, overwritten by each request: one side effect, new answer.
+    const records = new Map<string, unknown>();
+    const srv = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        const url = new URL(req.url ?? "/", "http://x");
+        if (req.method === "GET") {
+          res.writeHead(200, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ count: records.has(url.searchParams.get("reference") ?? "") ? 1 : 0 }));
+        }
+        const body = JSON.parse(raw) as { reference: string };
+        records.set(body.reference, body);
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const addr = srv.address();
+    const base = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+    try {
+      const config = configFor(base);
+      config.counter = { url: `${base}/count?reference={runId}`, path: "count" };
+      const report = await runChecks(config, { checks: ["C2"] });
+      assert.equal(report.rows[0]!.grade, "Unsafe");
+      assert.match(report.rows[0]!.reason, /possible silent overwrite/);
+    } finally {
+      srv.closeAllConnections();
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
   });
 
   test("a counter that never sees the side effect makes the checks Not testable, not Safe", async () => {

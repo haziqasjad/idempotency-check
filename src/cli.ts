@@ -12,10 +12,13 @@ import { listOperations, loadSpec } from "./core/spec.js";
 import type { CheckId, Config } from "./core/types.js";
 
 const USAGE = `Usage:
-  idempotency-check check --config <file> [--spec <openapi>] [--checks C1,C2] [--operation <id>]... [--verbose]
+  idempotency-check check --config <file> [--spec <openapi>] [--checks C1,C2] [--operation <id>]... [--strict] [--verbose]
   idempotency-check list --spec <openapi>
 
-Exit codes: 0 no Unsafe grade, 1 at least one Unsafe grade, 2 usage or setup error.`;
+--strict   treat "Allowed by the draft but risky" as Unsafe (a failure)
+
+Exit codes: 0 no Unsafe grade, 1 at least one Unsafe grade, 2 usage or setup error.
+Without --strict, "Allowed by the draft but risky" is a warning and does not fail the run.`;
 
 async function loadConfig(file: string): Promise<Config> {
   const abs = resolve(file);
@@ -36,6 +39,7 @@ export async function main(argv: string[]): Promise<number> {
       checks: { type: "string" },
       operation: { type: "string", multiple: true },
       verbose: { type: "boolean", short: "v", default: false },
+      strict: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -61,7 +65,7 @@ export async function main(argv: string[]): Promise<number> {
     if (values.spec) config.spec = values.spec;
     const checks = values.checks?.split(",").map((s) => s.trim().toUpperCase()) as CheckId[] | undefined;
     if (checks) for (const c of checks) if (!ALL_CHECKS.includes(c)) throw new UsageError(`unknown check ${c}; available: ${ALL_CHECKS.join(", ")}`);
-    const report = await runChecks(config, { checks, operations: values.operation });
+    const report = await runChecks(config, { checks, operations: values.operation, strict: values.strict });
     console.log(formatConsole(report, { color: process.stdout.isTTY, verbose: values.verbose }));
     return report.rows.some((r) => r.grade === "Unsafe") ? 1 : 0;
   }

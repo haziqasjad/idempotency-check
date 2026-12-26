@@ -5,10 +5,17 @@
 //   Safe only with a key cases without a key failed, cases with a key did not
 //   Unsafe               a case with a key failed (or the check has no keyless case and failed)
 //   Not testable         a case could not run; the reason is shown, never hidden
+// Added here (decision 007): "Allowed by the draft but risky", a warning for a case that the
+// IETF draft permits but that can mislead a caller. With strict, it becomes Unsafe.
 import { addDuplicates, noDuplicates } from "./duplicates.js";
-import type { CheckId, Grade, GradeRow, Observation } from "./types.js";
+import { RISKY, type CheckId, type Grade, type GradeRow, type Observation } from "./types.js";
 
-export function grade(observations: Observation[]): GradeRow[] {
+export interface GradeOptions {
+  /** Turn "Allowed by the draft but risky" into Unsafe. */
+  strict?: boolean;
+}
+
+export function grade(observations: Observation[], opts: GradeOptions = {}): GradeRow[] {
   const groups = new Map<string, Observation[]>();
   for (const o of observations) {
     const k = `${o.operation}\n${o.check}`;
@@ -17,12 +24,12 @@ export function grade(observations: Observation[]): GradeRow[] {
   const rows: GradeRow[] = [];
   for (const [k, obs] of groups) {
     const [operation, check] = k.split("\n") as [string, CheckId];
-    rows.push(gradeOne(operation, check, obs));
+    rows.push(gradeOne(operation, check, obs, !!opts.strict));
   }
   return rows;
 }
 
-function gradeOne(operation: string, check: CheckId, obs: Observation[]): GradeRow {
+function gradeOne(operation: string, check: CheckId, obs: Observation[], strict: boolean): GradeRow {
   const dup = obs.reduce((acc, o) => addDuplicates(acc, o.dup), noDuplicates());
   const blocked = obs.filter((o) => o.notTestable);
   const row = (grade: Grade, reason: string): GradeRow => ({ operation, check, grade, reason, dup, observations: obs });
@@ -35,6 +42,8 @@ function gradeOne(operation: string, check: CheckId, obs: Observation[]): GradeR
   const failedKeyless = keyless.filter((o) => o.failed);
 
   if (failedKeyed.length === 0 && failedKeyless.length === 0) {
+    const risky = obs.find((o) => o.risky)?.risky;
+    if (risky) return strict ? row("Unsafe", `${risky} (failed because of --strict)`) : row(RISKY, risky);
     return row("Safe", firstNote(obs) ?? "passed");
   }
   if (failedKeyed.length === 0 && keyed.length > 0) {
@@ -46,4 +55,4 @@ function gradeOne(operation: string, check: CheckId, obs: Observation[]): GradeR
 
 const firstNote = (obs: Observation[]) => obs.flatMap((o) => o.notes)[0];
 
-export const GRADE_ORDER: Grade[] = ["Unsafe", "Not testable", "Safe only with a key", "Safe"];
+export const GRADE_ORDER: Grade[] = ["Unsafe", RISKY, "Not testable", "Safe only with a key", "Safe"];

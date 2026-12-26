@@ -8,11 +8,17 @@ export interface ConsoleOptions {
   verbose?: boolean;
 }
 
-const COLORS: Record<Grade, string> = { Safe: "32", "Safe only with a key": "33", Unsafe: "31", "Not testable": "90" };
+const COLORS: Record<Grade, string> = {
+  Safe: "32",
+  "Safe only with a key": "33",
+  "Allowed by the draft but risky": "35",
+  Unsafe: "31",
+  "Not testable": "90",
+};
 
 export function formatConsole(report: Report, opts: ConsoleOptions = {}): string {
   const paint = (g: Grade, s: string) => (opts.color ? `\x1b[${COLORS[g]}m${s}\x1b[0m` : s);
-  const lines: string[] = [`idempotency-check against ${report.baseUrl}`, ""];
+  const lines: string[] = [`idempotency-check against ${report.baseUrl}${report.strict ? " (strict)" : ""}`, ""];
   const byOp = new Map<string, Report["rows"]>();
   for (const r of report.rows) byOp.set(r.operation, [...(byOp.get(r.operation) ?? []), r]);
 

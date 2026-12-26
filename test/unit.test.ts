@@ -30,6 +30,18 @@ describe("grade (ported from exactly-once)", () => {
   test("a check with only keyless cases that fails is Unsafe, not Safe only with a key", () => {
     assert.equal(grade([obs({ keyed: false, failed: true })])[0]!.grade, "Unsafe");
   });
+  test("a risky case with no failure: the warning grade, or Unsafe with strict (decision 007)", () => {
+    const risky = [obs({ check: "C2", risky: "replayed the first answer" })];
+    const loose = grade(risky)[0]!;
+    assert.equal(loose.grade, "Allowed by the draft but risky");
+    assert.equal(loose.reason, "replayed the first answer");
+    const strict = grade(risky, { strict: true })[0]!;
+    assert.equal(strict.grade, "Unsafe");
+    assert.match(strict.reason, /--strict/);
+  });
+  test("a real failure outranks a risky case", () => {
+    assert.equal(grade([obs({ risky: "x" }), obs({ failed: true })])[0]!.grade, "Unsafe");
+  });
   test("any blocked case: Not testable, with every reason", () => {
     const r = grade([obs({ notTestable: "a" }), obs({ keyed: false, notTestable: "b" })])[0]!;
     assert.equal(r.grade, "Not testable");
@@ -124,7 +136,7 @@ describe("spec", () => {
 describe("console report", () => {
   test("lists each operation's grades and a summary line", () => {
     const rows = grade([obs({ notes: ["one side effect"] }), obs({ check: "C2", failed: true, notes: ["silent replay"] })]);
-    const text = formatConsole({ startedAt: "", finishedAt: "", baseUrl: "http://x", rows });
+    const text = formatConsole({ startedAt: "", finishedAt: "", baseUrl: "http://x", strict: false, rows });
     assert.match(text, /C1 Replay: same key, same body\s+Safe\s+one side effect/);
     assert.match(text, /C2 Key reused with a different body\s+Unsafe\s+silent replay/);
     assert.match(text, /1 Unsafe, 1 Safe$/);

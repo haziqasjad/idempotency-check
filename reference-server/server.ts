@@ -28,7 +28,7 @@ export const PLANTED: Record<Variant, { bug: string; caughtBy: string[] }> = {
   "unsafe-no-lock": { bug: "Saves the key only after the payment is made, so parallel or overlapping requests with one key all go through.", caughtBy: ["C3", "C5"] },
   "unsafe-no-scope": { bug: "Keys are shared by all users, so one user can be sent another user's reply.", caughtBy: ["C7"] },
   "unsafe-wrong-replay": { bug: "Makes one payment, but answers the retry with a different payment id.", caughtBy: ["C1", "C4"] },
-  "unsafe-no-fingerprint": { bug: "Replays the first answer when the same key comes with a different body, instead of refusing it.", caughtBy: ["C2"] },
+  "unsafe-no-fingerprint": { bug: "Replays the first answer when the same key comes with a different body, instead of refusing it.", caughtBy: ["C2 (warning: Allowed by the draft but risky; Unsafe with --strict)"] },
 };
 
 export interface ReferenceServerOptions {

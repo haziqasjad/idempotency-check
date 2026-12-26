@@ -16,6 +16,8 @@ export interface RunOptions {
   checks?: CheckId[];
   /** Only these operation ids. */
   operations?: string[];
+  /** Turn "Allowed by the draft but risky" warnings into Unsafe. */
+  strict?: boolean;
 }
 
 export async function runChecks(config: Config, opts: RunOptions = {}): Promise<Report> {
@@ -31,7 +33,8 @@ export async function runChecks(config: Config, opts: RunOptions = {}): Promise<
     const ctx = makeContext(config, op, counter);
     for (const c of checks) observations.push(...(await CHECKS[c](ctx)));
   }
-  return { startedAt, finishedAt: new Date().toISOString(), baseUrl: config.baseUrl, rows: grade(observations) };
+  const strict = !!opts.strict;
+  return { startedAt, finishedAt: new Date().toISOString(), baseUrl: config.baseUrl, strict, rows: grade(observations, { strict }) };
 }
 
 async function resolveOperations(config: Config, only?: string[]): Promise<ResolvedOperation[]> {

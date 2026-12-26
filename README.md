@@ -2,7 +2,7 @@
 
 Checks that a retried, duplicated or parallel request to your API causes **exactly one side effect**.
 
-Tell it which operations should be safe to retry and how to count their side effect. It sends replays, reused keys, parallel requests, lost replies and overlapping retries, then grades each operation **Safe**, **Safe only with a key**, **Unsafe** or **Not testable**. It reads OpenAPI and runs as a CLI, a Playwright fixture and a GitHub Action. It needs no AI model and no paid service.
+Tell it which operations should be safe to retry and how to count their side effect. It sends replays, reused keys, parallel requests, lost replies and overlapping retries, then grades each operation **Safe**, **Safe only with a key**, **Allowed by the draft but risky** (a warning), **Unsafe** or **Not testable**. It reads OpenAPI and runs as a CLI, a Playwright fixture and a GitHub Action. It needs no AI model and no paid service.
 
 > **Status: early development (pre-0.1).** Nothing is published to npm yet. See [docs/why.md](docs/why.md) for the reasons behind the tool and [docs/decisions/](docs/decisions/) for the design records.
 
@@ -11,7 +11,7 @@ Tell it which operations should be safe to retry and how to count their side eff
 | # | Check | Passes when |
 |---|---|---|
 | C1 | Same key, same body, sent twice | The second reply matches the first; one side effect |
-| C2 | Key reused with a different body | Refused (422); no extra side effect |
+| C2 | Key reused with a different body | Refused (422); no extra side effect. A replay of the first answer is a warning, "Allowed by the draft but risky" (a failure with `--strict`) |
 | C3 | N parallel requests with one key | One side effect; the others get a replay or 409 |
 | C4 | Reply lost after the server ran it; client retries | One side effect; the retry's answer matches |
 | C5 | Slow first request; a retry overlaps it | 409 with Retry-After (or a wait); never a false "failed" |
@@ -59,7 +59,7 @@ createPayment
   C2 Key reused with a different body  Safe                  refused with 422, no extra side effect
 ```
 
-The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe.
+The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe. "Allowed by the draft but risky" is a warning; add `--strict` to make it fail the run.
 
 ## Reference server
 

@@ -17,4 +17,4 @@
 | `unsafe-no-lock` | saves the key after the work, so races go through | C3, C5 |
 | `unsafe-no-scope` | keys shared across users | C7 |
 | `unsafe-wrong-replay` | one payment, but the retry gets a different id | C1, C4 |
-| `unsafe-no-fingerprint` | different body with a reused key gets the old reply | C2 |
+| `unsafe-no-fingerprint` | different body with a reused key gets the old reply | C2: "Allowed by the draft but risky" (warning), Unsafe with `--strict` (decision 007) |
