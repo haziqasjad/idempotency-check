@@ -158,7 +158,7 @@ describe("what the report says", () => {
     withServer({ variant: "safe" }, async (base) => {
       const config = configFor(base);
       config.spec = "reference-server/openapi.yaml";
-      const { method: _m, path: _p, ...op } = config.operations[0]!;
+      const { method: _m, path: _p, ...op } = config.operations![0]!;
       config.operations = [op];
       const report = await runChecks(config, { checks: ["C1"] });
       assert.equal(report.rows[0]!.grade, "Safe");

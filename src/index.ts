@@ -20,6 +20,7 @@ export {
   type RawCounts,
 } from "./core/duplicates.js";
 export * from "./core/types.js";
+export { stripeSigner } from "./webhooks/signers.js";
 
 import type { Config } from "./core/types.js";
 /** Identity helper so a config file gets type checking: export default defineConfig({...}). */

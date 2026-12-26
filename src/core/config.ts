@@ -55,7 +55,11 @@ export function validateConfig(raw: unknown): string[] {
   if (!raw || typeof raw !== "object") return ["the config must be an object"];
   const c = raw as Record<string, unknown>;
   if (typeof c.baseUrl !== "string" || !/^https?:\/\//.test(c.baseUrl)) errs.push("baseUrl must be an http(s) URL");
-  if (!Array.isArray(c.operations) || c.operations.length === 0) errs.push("operations must be a non-empty list");
+  const hasOps = Array.isArray(c.operations) && c.operations.length > 0;
+  const hasWebhooks = Array.isArray(c.webhooks) && c.webhooks.length > 0;
+  if (c.operations !== undefined && !Array.isArray(c.operations)) errs.push("operations must be a list");
+  if (c.webhooks !== undefined && !Array.isArray(c.webhooks)) errs.push("webhooks must be a list");
+  if (!hasOps && !hasWebhooks) errs.push("the config needs operations, webhooks or both (non-empty lists)");
   const counterProblem = (v: unknown, where: string) => {
     if (v === undefined) return;
     const k = v as Record<string, unknown>;
@@ -91,6 +95,32 @@ export function validateConfig(raw: unknown): string[] {
     if (o.counter === undefined && c.counter === undefined) errs.push(`${where} has no counter and the config has no default counter`);
     for (const n of ["parallel", "holdMs", "overlapDelayMs", "keyTtlMs", "expiryMarginMs"]) {
       if (o[n] !== undefined && (typeof o[n] !== "number" || (o[n] as number) < 0)) errs.push(`${where}.${n} must be a non-negative number`);
+    }
+  });
+  const whIds = new Set<string>();
+  (Array.isArray(c.webhooks) ? c.webhooks : []).forEach((wh: unknown, i: number) => {
+    const w = wh as Record<string, unknown>;
+    const where = `webhooks[${i}]`;
+    if (!w || typeof w !== "object") return errs.push(`${where} must be an object`);
+    if (typeof w.id !== "string" || !w.id) errs.push(`${where} needs an id`);
+    else if (whIds.has(w.id) || ids.has(w.id)) errs.push(`${where}: duplicate id "${w.id}"`);
+    else whIds.add(w.id);
+    if (typeof w.url !== "string" || !w.url) errs.push(`${where} needs a url`);
+    if (typeof w.secret !== "string" || !w.secret) errs.push(`${where} needs the signing secret`);
+    if (w.signer !== undefined && w.signer !== "stripe" && typeof w.signer !== "function") errs.push(`${where}.signer must be "stripe" or a function`);
+    if (w.event === undefined) errs.push(`${where} needs an example event`);
+    else if (!JSON.stringify(w.event).includes("{runId}")) errs.push(`${where}.event has no {runId} placeholder, so side effects cannot be counted per case`);
+    counterProblem(w.counter, `${where}.counter`);
+    if (w.counter === undefined && c.counter === undefined) errs.push(`${where} has no counter and the config has no default counter`);
+    if (w.outOfOrder !== undefined) {
+      const o = w.outOfOrder as Record<string, unknown>;
+      if (!o || !Array.isArray(o.events) || o.events.length < 2) errs.push(`${where}.outOfOrder.events must list at least two events`);
+      const st = o?.state as Record<string, unknown> | undefined;
+      if (!st || (typeof st.url !== "string" && typeof st.read !== "function")) errs.push(`${where}.outOfOrder.state must have a url or a read function`);
+      if (o && !("expected" in o)) errs.push(`${where}.outOfOrder needs the expected final state`);
+    }
+    for (const n of ["toleranceSec", "deliveryTimeoutMs"]) {
+      if (w[n] !== undefined && (typeof w[n] !== "number" || (w[n] as number) < 0)) errs.push(`${where}.${n} must be a non-negative number`);
     }
   });
   return errs;

@@ -19,7 +19,7 @@ export function formatMarkdown(report: Report): string {
     "",
     `Against \`${report.baseUrl}\`${report.strict ? " (strict)" : ""}. ${totals.map(([g, n]) => `${ICON[g]} ${n} ${g}`).join(" · ")}`,
     "",
-    "| Operation | Check | Grade | Why |",
+    "| Operation or webhook | Check | Grade | Why |",
     "|---|---|---|---|",
     ...report.rows.map((r) => `| ${cell(r.operation)} | ${r.check} ${CHECK_NAMES[r.check]} | ${ICON[r.grade]} ${r.grade} | ${cell(r.reason)} |`),
     "",

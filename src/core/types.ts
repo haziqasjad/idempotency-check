@@ -60,9 +60,55 @@ export interface OperationConfig {
   expiryMarginMs?: number;
 }
 
+/** Reads a value (any JSON) for a case: a URL with {runId} and a JSON path, or a function. */
+export type ValueReader =
+  | { url: string; path?: string; headers?: Record<string, string> }
+  | { read: (ctx: CountContext) => unknown | Promise<unknown> };
+
+export interface SignInput {
+  /** The exact body that will be sent. */
+  payload: string;
+  secret: string;
+  /** Unix time in seconds. */
+  timestamp: number;
+}
+/** Returns the headers that sign a delivery. */
+export type Signer = (input: SignInput) => Record<string, string>;
+
+export interface WebhookConfig {
+  /** A name for the report. */
+  id: string;
+  /** The handler's URL: absolute, or a path joined to baseUrl. */
+  url: string;
+  /** The endpoint's signing secret. Use a test secret. */
+  secret: string;
+  /** "stripe" (default): Stripe-Signature with t= and v1= HMAC-SHA256. Or your own function. */
+  signer?: "stripe" | Signer;
+  /**
+   * Seconds a signature stays valid. Default 300 for "stripe"; off for a custom signer. When set,
+   * W3 also sends a correctly signed delivery with an old timestamp, which must be refused.
+   */
+  toleranceSec?: number;
+  /** Example event (JSON). Strings may contain {runId} and {eventId}; each delivery fills them. */
+  event: unknown;
+  /** Extra headers sent with every delivery. */
+  headers?: Record<string, string>;
+  /** Counts the side effect of one case. Defaults to the config's counter. */
+  counter?: Counter;
+  /** What the count means. Default "record" (an extra one is D3). */
+  effect?: Effect;
+  /** W2: events in their real order; W2 delivers them in reverse and reads the final state. */
+  outOfOrder?: { events: unknown[]; state: ValueReader; expected: unknown };
+  /** W4: how long the sender waits before it gives up and retries (default 500 ms). */
+  deliveryTimeoutMs?: number;
+}
+
 export interface Config {
   baseUrl: string;
-  operations: OperationConfig[];
+  /** API operations to check with C1-C8. A config needs operations, webhooks or both. */
+  operations?: OperationConfig[];
+  /** Webhook handlers to check with W1-W4. */
+  webhooks?: WebhookConfig[];
   counter?: Counter;
   /** Named users. The first one is used unless a check needs two. */
   users?: Record<string, UserAuth>;
@@ -78,7 +124,7 @@ export interface Config {
   strict?: boolean;
 }
 
-export type CheckId = "C1" | "C2" | "C3" | "C4" | "C5" | "C6" | "C7" | "C8";
+export type CheckId = "C1" | "C2" | "C3" | "C4" | "C5" | "C6" | "C7" | "C8" | "W1" | "W2" | "W3" | "W4";
 export const CHECK_NAMES: Record<CheckId, string> = {
   C1: "Replay: same key, same body",
   C2: "Key reused with a different body",
@@ -88,6 +134,10 @@ export const CHECK_NAMES: Record<CheckId, string> = {
   C6: "No key sent",
   C7: "Same key from two users",
   C8: "Key expiry",
+  W1: "Same event delivered twice",
+  W2: "Events out of order",
+  W3: "Bad or missing signature",
+  W4: "Retry after the handler timed out",
 };
 /** Checks that run only when asked for by name (slow). */
 export const OPT_IN_CHECKS: CheckId[] = ["C8"];

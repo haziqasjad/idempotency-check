@@ -19,7 +19,16 @@ Tell it which operations should be safe to retry and how to count their side eff
 | C7 | Same key from two users | Two separate results; no cross-user leak |
 | C8 | Key expiry (opt-in) | The key can be reused after its time-to-live, not before |
 
-Webhook checks W1-W4 and an MCP adapter for AI payment tools are also planned.
+Webhook checks (W1-W4) send signed events to your webhook handler:
+
+| # | Check | Passes when |
+|---|---|---|
+| W1 | Same event delivered twice | One side effect |
+| W2 | Events out of order (for example "refunded" before "succeeded") | Final state is right, or the handler asks for a retry and gets it right then |
+| W3 | Bad or missing signature (none, wrong secret, body changed, old timestamp) | Refused, no side effect |
+| W4 | Delivery retried after the sender timed out | One side effect |
+
+An MCP adapter for AI payment tools is also planned.
 
 Expected status codes follow the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
 
@@ -70,6 +79,24 @@ C4 and C5 run the first request through a local fault proxy. It lets your server
 
 The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe. "Allowed by the draft but risky" is a warning; add `--strict` to make it fail the run.
 
+## Webhooks
+
+Add `webhooks` to the config (a config may have operations, webhooks or both):
+
+```ts
+webhooks: [{
+  id: "stripeWebhook",
+  url: "/webhooks",                        // or a full URL
+  secret: process.env.WEBHOOK_TEST_SECRET!, // a test secret
+  // signer: "stripe" (default: Stripe-Signature, t= and v1= HMAC-SHA256), or your own:
+  // signer: ({ payload, secret, timestamp }) => ({ "X-Signature": hmac(secret, payload) }),
+  event: { id: "{eventId}", type: "payment_intent.succeeded", data: { object: { metadata: { reference: "{runId}" } } } },
+  outOfOrder: { events: [succeeded, refunded], state: { url: ".../orders?ref={runId}", path: "state" }, expected: "refunded" },
+}],
+```
+
+Each delivery gets a fresh `{eventId}`, except W1 and W4, which deliver the same event again with a new signature. W3 first checks that a correctly signed event is accepted, so a wrong secret shows as Not testable instead of a pass. With the Stripe signer, or `toleranceSec` set, W3 also sends a correctly signed event with an old timestamp. See `examples/webhooks.config.ts`.
+
 ## Playwright fixture
 
 `@playwright/test` is an optional peer dependency. Requests go through Playwright's `request` context, so they appear in traces.
@@ -107,10 +134,11 @@ By default the Action writes the Markdown report to the job summary and uploads 
 
 ## Reference server
 
-`reference-server/` is a small payments API with one safe variant and several unsafe ones, each with a single planted bug. The checker's own tests run every check against it.
+`reference-server/` is a small payments API with one safe variant and several unsafe ones, each with a single planted bug. `reference-server/webhook-handler.ts` does the same for a webhook handler. The checker's own tests run every check against them.
 
 ```sh
 npm run reference-server -- --variant unsafe-no-lock --latency 200
+npm run webhook-handler -- --variant unsafe-late-dedupe --latency 200
 ```
 
 ## Development

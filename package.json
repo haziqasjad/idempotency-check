@@ -32,8 +32,9 @@
     "test": "node --import tsx --test --test-reporter=spec \"test/**/*.test.ts\"",
     "reference-server": "tsx reference-server/cli.ts",
     "check": "tsx src/cli.ts",
-    "test:repeat": "IDEM_REPEAT=20 node --import tsx --test --test-reporter=spec test/self-test/c3-c5.test.ts",
-    "test:playwright": "playwright test"
+    "test:repeat": "IDEM_REPEAT=20 node --import tsx --test --test-reporter=spec test/self-test/c3-c5.test.ts test/self-test/webhooks.test.ts",
+    "test:playwright": "playwright test",
+    "webhook-handler": "tsx reference-server/webhook-cli.ts"
   },
   "repository": {
     "type": "git",
