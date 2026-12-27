@@ -71,6 +71,9 @@ export function validateConfig(raw: unknown): string[] {
   counterProblem(c.counter, "counter");
   counterProblem(c.crossCheck, "crossCheck");
   if (c.setup !== undefined) setupProblems(c.setup, "setup", errs);
+  for (const flag of ["strict", "allowUntestable"]) {
+    if (c[flag] !== undefined && typeof c[flag] !== "boolean") errs.push(`${flag} must be true or false`);
+  }
   if (c.users !== undefined && (typeof c.users !== "object" || c.users === null)) errs.push("users must be an object of named users");
   if (c.checks !== undefined) {
     if (!Array.isArray(c.checks)) errs.push("checks must be a list such as [\"C1\", \"C2\"]");

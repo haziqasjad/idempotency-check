@@ -26,6 +26,10 @@ inputs:
     description: Treat "Allowed by the draft but risky" as Unsafe.
     required: false
     default: "false"
+  allow-untestable:
+    description: Do not fail when nothing could be graded (every case Not testable).
+    required: false
+    default: "false"
   working-directory:
     description: Where the config and spec live.
     required: false
@@ -64,7 +68,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: The checker's exit code. 0 no Unsafe grade, 1 at least one Unsafe grade, 2 setup error.
+    description: The checker's exit code. 0 no Unsafe grade, 1 at least one Unsafe grade, 2 setup error or nothing could be graded.
     value: ${{ steps.run.outputs.exit-code }}
   report-json:
     description: Path of the JSON report.
@@ -96,6 +100,7 @@ runs:
         IDEM_CHECKS: ${{ inputs.checks }}
         IDEM_OPERATIONS: ${{ inputs.operations }}
         IDEM_STRICT: ${{ inputs.strict }}
+        IDEM_ALLOW_UNTESTABLE: ${{ inputs.allow-untestable }}
         IDEM_REPORTS: ${{ inputs.reports-dir }}
       run: |
         args=(check --json "$IDEM_REPORTS/report.json" --junit "$IDEM_REPORTS/junit.xml" --markdown "$IDEM_REPORTS/summary.md")
@@ -107,6 +112,7 @@ runs:
           for op in "${ops[@]}"; do args+=(--operation "$(echo "$op" | xargs)"); done
         fi
         [ "$IDEM_STRICT" = "true" ] && args+=(--strict)
+        [ "$IDEM_ALLOW_UNTESTABLE" = "true" ] && args+=(--allow-untestable)
         set +e
         node "$IDEM_CLI" "${args[@]}"
         code=$?
@@ -149,6 +155,6 @@ runs:
         FAIL_ON_UNSAFE: ${{ inputs.fail-on-unsafe }}
       run: |
         if [ -z "$CODE" ]; then echo "idempotency-check did not run"; exit 2; fi
-        if [ "$CODE" = "2" ]; then echo "::error::idempotency-check setup error (see the log above)"; exit 2; fi
+        if [ "$CODE" = "2" ]; then echo "::error::idempotency-check setup error, or nothing could be graded (see the log above)"; exit 2; fi
         if [ "$CODE" = "1" ] && [ "$FAIL_ON_UNSAFE" = "true" ]; then echo "::error::idempotency-check found at least one Unsafe grade"; exit 1; fi
         exit 0
