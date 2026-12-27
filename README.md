@@ -2,226 +2,210 @@
 
 [![Tests](https://github.com/haziqasjad/idempotency-check/actions/workflows/ci.yml/badge.svg)](https://github.com/haziqasjad/idempotency-check/actions/workflows/ci.yml)
 
-**Checks that a retried, duplicated or parallel request to your API causes exactly one side effect.**
+**Find out whether your API is safe to retry: one charge, one order, one email, however often a request is repeated.**
 
-Clients retry, networks drop replies, users double-click and webhooks arrive twice. idempotency-check sends those situations to your API on purpose, counts what really happened, and tells you which operations are safe to retry. It reads OpenAPI and runs as a CLI, a Playwright fixture and a GitHub Action. It needs no AI model and no paid service.
+Clients retry, networks drop replies, users double-click and webhooks arrive twice. idempotency-check sends those situations to your API on purpose, counts what really happened, and grades each operation. It reads OpenAPI and runs as a CLI, a Playwright fixture and a GitHub Action, on your machine or in CI, with no external service or account.
+
+> **Status: pre-0.1.** Not on npm yet: install it from GitHub, as below.
 
 ## See it in 30 seconds
 
 ```sh
-git clone https://github.com/haziqasjad/idempotency-check && cd idempotency-check
+git clone https://github.com/haziqasjad/idempotency-check
+cd idempotency-check
 npm ci
 npm run demo
 ```
 
-The demo runs every API check against a small payments server, once as written and once with each of three planted bugs. Each bug is caught by the checks meant to catch it:
+The demo checks a small payments server four times: as written, and with each of three planted bugs (deliberate defects). It prints a report for each, then this summary:
 
-![The demo's summary: checks C1 to C7 down the side, four servers across. The safe server is Safe on every check. "new-key" (charges again on every retry) is UNSAFE on C1 to C5 and needs a key on C6. "no-lock" (parallel requests race through) is UNSAFE on C3 and C5. "no-scope" (keys shared between users) is UNSAFE on C7.](docs/demo.svg)
+![Summary grid printed by npm run demo. Rows are checks C1 to C7, columns are four servers. The safe server is Safe on every check. new-key is UNSAFE on C1 to C5 and shows Key needed on C6. no-lock is UNSAFE on C3 and C5. no-scope is UNSAFE on C7.](docs/demo.svg)
 
+- **safe**: Safe on all seven checks.
+- **new-key** (charges again on every retry): Unsafe on C1-C5.
+- **no-lock** (parallel requests race through): Unsafe on C3 and C5.
+- **no-scope** (keys shared between users): Unsafe on C7, a cross-user leak.
+
+"Key needed" means Safe only with a key: duplicates happen without one. Each grade comes with its reason, for example "5 requests at once made 5 side effects". See the full [sample report](docs/sample-report.md), the format the GitHub Action writes to a job summary. To include the webhook checks:
+
+```sh
+npm run demo -- --webhooks
 ```
-               safe        new-key     no-lock     no-scope
-C1 replay      Safe        UNSAFE      Safe        Safe
-C2 new body    Safe        UNSAFE      Safe        Safe
-C3 parallel    Safe        UNSAFE      UNSAFE      Safe
-C4 lost reply  Safe        UNSAFE      Safe        Safe
-C5 overlap     Safe        UNSAFE      UNSAFE      Safe
-C6 no key      Safe        Key needed  Safe        Safe
-C7 two users   Safe        Safe        Safe        UNSAFE
-```
-
-Each grade comes with its reason, for example `5 requests at once made 5 side effects`. See the full [sample report](docs/sample-report.md), which is the Markdown report the GitHub Action writes to a job summary. `npm run demo -- --webhooks` adds the webhook checks.
 
 ## What it catches
 
-| Bug | Checks |
-|---|---|
-| A retry charges the customer again | C1 replay, C4 lost reply |
-| Parallel or overlapping requests race past the duplicate check | C3 parallel, C5 overlap |
-| One user is sent another user's reply for the same key | C7 two users |
-| A reused key with a different body is quietly accepted | C2 new body |
-| Keys are optional, so requests without one make duplicates | C6 no key |
-| A key never expires, or expires too early (opt-in) | C8 expiry |
-| A webhook is processed twice, out of order or unsigned | W1-W4 |
-
-Expected status codes follow the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/): 400 for a missing key, 422 for a key reused with a different body, 409 while a request is still in progress.
+- **C1, C4:** a retry charges again, including after a lost reply.
+- **C2:** a reused key with a different body is quietly accepted.
+- **C3, C5:** parallel or overlapping requests race past the duplicate check.
+- **C6:** keys are optional, so requests without one make duplicates.
+- **C7:** one user is sent another user's reply for the same key.
+- **C8 (opt-in):** a key never expires, or expires too early.
+- **W1-W4:** a webhook is processed twice, out of order, or unsigned.
 
 <details>
-<summary>All checks and when they pass</summary>
+<summary>Each check and when it passes</summary>
 
-| # | Check | Passes when |
-|---|---|---|
-| C1 | Same key, same body, sent twice | The second reply matches the first; one side effect |
-| C2 | Key reused with a different body | Refused (422); no extra side effect. A replay of the first answer is a warning, "Allowed by the draft but risky" (a failure with `--strict`) |
-| C3 | N parallel requests with one key | One side effect; the others get a replay or 409 |
-| C4 | Reply lost after the server ran it; client retries | One side effect; the retry's answer matches |
-| C5 | Slow first request; a retry overlaps it | 409 with Retry-After (or a wait); never a false "failed" |
-| C6 | No key sent | Reported as "key required" or "duplicates allowed" |
-| C7 | Same key from two users | Two separate results; no cross-user leak |
-| C8 | Key expiry (opt-in) | The key can be reused after its time-to-live, not before |
-| W1 | Same event delivered twice | One side effect |
-| W2 | Events out of order (for example "refunded" before "succeeded") | Final state is right, or the handler asks for a retry and gets it right then |
-| W3 | Bad or missing signature (none, wrong secret, body changed, old timestamp) | Refused, no side effect |
-| W4 | Delivery retried after the sender timed out | One side effect |
+| # | Passes when |
+|---|---|
+| C1 | Same key and body twice: the second reply matches the first; one side effect |
+| C2 | Same key, different body: refused (422); no extra side effect. A replay of the first answer is the warning "Allowed by the draft but risky" |
+| C3 | 5 parallel requests with one key: one side effect; the others get a replay or 409 |
+| C4 | Reply dropped after the server ran it, then a retry: one side effect; the retry gets the answer the lost reply had |
+| C5 | A retry while the first reply is still on its way: 409 (ideally with Retry-After) or the same answer, and one side effect. Fails if the retry gets an error although the first request succeeded |
+| C6 | No key: reported as "key required", "deduplicated" or "duplicates allowed" |
+| C7 | Same key from two users: two separate results; neither sees the other's reply |
+| C8 | The key can be reused after its stated time-to-live, and not before |
+| W1 | Same event delivered twice: one side effect |
+| W2 | Events in reverse order: the final state is right, or the handler asks for a retry and gets it right then |
+| W3 | No signature, wrong secret, changed body or old timestamp: refused, no side effect |
+| W4 | Redelivered after the sender timed out: one side effect |
 
 </details>
+
+## How the checker itself is tested
+
+- **Planted bugs.** Every check must pass the safe server and flag the variant built to break it. The API server has 5 planted bugs (the demo shows three) plus a key-optional variant; the webhook handler has 5. C8 is tested with wrong stated key lifetimes instead.
+- **Cited expectations.** Expected status codes come from the IETF draft [draft-ietf-httpapi-idempotency-key-header-09](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/): 400 missing key, 422 key reused with a different body, 409 still in progress.
+- **No flaky timing.** CI runs the timing checks 20 times per variant and fails on a single different grade.
+- **The demo is enforced.** CI fails if the demo stops matching the summary grid in "See it in 30 seconds". It also runs this repo's own GitHub Action and checks its grades and exit codes.
+
+Details: [docs/test-strategy.md](docs/test-strategy.md).
 
 ## Grades
 
 | Grade | Meaning |
 |---|---|
 | Safe | One side effect in every case, with or without a key |
-| Safe only with a key | Duplicates happen without a key, never with one |
-| Allowed by the draft but risky | Something the IETF draft permits but that can mislead a caller (a warning; `--strict` fails it) |
+| Safe only with a key | Duplicates without a key, never with one ("Key needed" in the demo summary) |
+| Allowed by the draft but risky | The IETF draft permits it, but it can mislead a caller. A warning; `--strict` makes it a failure |
 | Unsafe | Duplicates or a wrong answer even with a key |
 | Not testable | The case could not run; the reason is always shown |
 
+Each reason says what was duplicated, for example "money taken twice". The [usage guide](docs/usage.md#the-counter) lists these duplicate types (D1-D5).
+
 ## How it decides
 
-- **Your counter is the judge, never the API's replies.** A server that charges twice can still send a tidy replay, so you give it a way to count the side effect: a URL or a function. An optional second counter (for example a database query) cross-checks it.
-- **Every case is tagged with its own run id**, so counts never mix between cases.
+- **Your counter is the judge, never the API's replies.** A server that charges twice can still send a tidy replay, so you tell the tool how to count the side effect (see [decision 003](docs/decisions/003-counting-side-effects.md)). An optional second counter, such as a database query, cross-checks the first ([decision 010](docs/decisions/010-cross-check-counter.md)).
+- **Every case gets its own run id**, so counts never mix between cases.
 - **Lost and slow replies are real.** A local fault proxy lets your server finish, then drops the reply or holds it while a retry overlaps.
+- **A wrong setup is not a pass.** If a case cannot run, it is Not testable. For example, W3 first checks that a correctly signed event is accepted, so a wrong secret never shows as Safe.
 
-## Use it on your API
+## What a Safe grade does not promise
 
-Write a config that says how to call the operation and how to count its side effect:
+- It means no duplicate was seen in these scenarios, with these timings. It does not prove the API is race-free under every load, instance count or failover.
+- It is only as good as your counter; use the cross-check counter if you can.
+- The timing checks use defaults you can tune (see the [usage guide](docs/usage.md)).
+
+> **It makes real requests that create real records.** Run it against a local, test or staging environment, never production.
+
+## Try it on your API
+
+Until the first npm release, install it from GitHub (Node 22.18 or later):
+
+```sh
+npm i -D github:haziqasjad/idempotency-check
+npx idempotency-check check
+```
+
+A config says how to call the operation and how to count its side effect:
 
 ```ts
-// idem.config.ts
-import type { Config } from "idempotency-check";
+// idempotency.config.ts
+import type { Config } from
+  "idempotency-check";
+
+const api = "http://localhost:3000";
 
 const config: Config = {
-  baseUrl: "http://localhost:3000",
-  users: { alice: { headers: { Authorization: "Bearer test-token" } } },
-  // The oracle: a URL that returns how many side effects carry this run id.
-  counter: { url: "http://localhost:3000/admin/payments?reference={runId}", path: "count" },
+  baseUrl: api,
+  users: {
+    alice: {
+      headers: {
+        Authorization: "Bearer a",
+      },
+    },
+    bob: {
+      headers: {
+        Authorization: "Bearer b",
+      },
+    },
+  },
+  // GET this URL ({runId} filled in);
+  // it must return { "count": 1 }.
+  counter: {
+    url: `${api}/count?ref={runId}`,
+  },
   operations: [
     {
-      id: "createPayment", // an operationId from your spec, or give method and path
-      body: { amount: 500, currency: "usd", reference: "{runId}" },
-      // key: { in: "body", path: "payment_id" },   // when the key is a body field
-      // changingFields: ["meta.request_id"],        // allowed to differ on a replay
+      id: "createPayment",
+      method: "POST",
+      path: "/payments",
+      body: {
+        amount: 500,
+        currency: "usd",
+        reference: "{runId}",
+      },
     },
   ],
 };
 export default config;
 ```
 
-```sh
-npx idempotency-check check --spec openapi.yaml          # finds idempotency.config.{ts,mjs,js,json}
-npx idempotency-check check -c idem.config.ts --junit reports/junit.xml --json reports/report.json --markdown summary.md
-npx idempotency-check check --checks C8                  # key expiry: opt-in, needs keyTtlMs
-npx idempotency-check list --spec openapi.yaml           # operations worth checking
-npx idempotency-check checks                             # what each check does
-```
+- **`{runId}`** must reach something your counter can count, such as a stored reference field.
+- **The key** goes in the `Idempotency-Key` header by default. Use `key` for another header or a body field.
+- **Two users** let C7 run; with one, C7 is Not testable.
+- **No count endpoint?** The counter can be a function that queries your database.
 
-C7 needs two entries in `users`. C6 reports "key required", "deduplicated" or "duplicates allowed"; set `requireKey: true` on an operation to make "duplicates allowed" fail. C8 waits for the key's stated time-to-live (`keyTtlMs`), so it runs only when named.
+Exit codes: 0 no Unsafe grade, 1 at least one Unsafe, 2 config or usage error. Not testable alone exits 0, so a misconfigured counter (every case Not testable) still exits 0: check the report, or fail the job when nothing was graded (see the usage guide).
 
-Reports: the console report always prints; `--json`, `--junit` and `--markdown` write the others. In JUnit, Unsafe is a failure, Not testable is skipped, and "Allowed by the draft but risky" passes with a warning property. The config is checked before anything runs, and every problem is listed in plain words.
+The [usage guide](docs/usage.md) covers the rest: every CLI flag, reports (JSON, JUnit, Markdown), tuning, per-case setup, the cross-check counter, webhooks, the Playwright fixture and the GitHub Action.
 
-C4 and C5 run the first request through a local fault proxy. It lets your server finish, then drops the reply (C4) or holds it while a retry overlaps (C5). Tune them per operation with `parallel` (C3, default 5), `holdMs` (C5, default 300) and `overlapDelayMs` (C5, default 20).
-
-The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe. "Allowed by the draft but risky" is a warning; add `--strict` to make it fail the run.
-
-## Setup per case
-
-When the call under test sits inside a resource that each case must create first (for example a cart and its token), add a `setup` hook. It runs before each case, once per user, and its values fill `{name}` placeholders in the path, headers, body and counter:
+### Playwright fixture
 
 ```ts
-setup: { method: "POST", path: "/carts", body: {}, extract: { cartId: "id", cartToken: "token" } },
-operations: [{
-  id: "addPayment",
-  method: "POST",
-  path: "/carts/{cartId}/payments",
-  headers: { "X-Cart-Token": "{cartToken}" },
-  body: { amount: 500, currency: "usd" },
-}],
-counter: { url: "http://localhost:3000/admin/payments?cart={cartId}" },
-```
+import { test } from
+  "idempotency-check/playwright";
 
-Add `crossCheck` (a second counter, for example a database query) to count every case twice. Grades come from `counter`, and any disagreement leads the reason ([decision 010](docs/decisions/010-cross-check-counter.md)).
-
-For a worked example on a real open-source shop, see [checking a local Spree 6 store](docs/targets/spree.md) as a signed-in customer, with its database as the cross-check.
-
-`setup` can also be a function, `async ({ runId, user, userHeaders, send }) => ({ cartId, cartToken })`, for longer flows. If setup fails, the case is graded Not testable with the reason. See [decision 009](docs/decisions/009-setup-hook.md).
-
-## Webhooks
-
-Add `webhooks` to the config (a config may have operations, webhooks or both):
-
-```ts
-webhooks: [{
-  id: "stripeWebhook",
-  url: "/webhooks",                        // or a full URL
-  secret: process.env.WEBHOOK_TEST_SECRET!, // a test secret
-  // signer: "stripe" (default: Stripe-Signature, t= and v1= HMAC-SHA256), or your own:
-  // signer: ({ payload, secret, timestamp }) => ({ "X-Signature": hmac(secret, payload) }),
-  event: { id: "{eventId}", type: "payment_intent.succeeded", data: { object: { metadata: { reference: "{runId}" } } } },
-  outOfOrder: { events: [succeeded, refunded], state: { url: ".../orders?ref={runId}", path: "state" }, expected: "refunded" },
-}],
-```
-
-Each delivery gets a fresh `{eventId}`, except W1 and W4, which deliver the same event again with a new signature. W3 first checks that a correctly signed event is accepted, so a wrong secret shows as Not testable instead of a pass. With the Stripe signer, or `toleranceSec` set, W3 also sends a correctly signed event with an old timestamp. See `examples/webhooks.config.ts`.
-
-## Playwright fixture
-
-`@playwright/test` is an optional peer dependency. Requests go through Playwright's `request` context, so they appear in traces.
-
-```ts
-import { test } from "idempotency-check/playwright";
-
-test.use({ idempotencyConfig: "idempotency.config.ts" }); // or a Config object
-
-test("payments are retry-safe", async ({ idem }) => {
-  await idem.check("createPayment", { checks: ["C1", "C3", "C4"] }); // fails the test on any Unsafe grade
-});
-
-test("grades without failing", async ({ idem }) => {
-  const report = await idem.run("createPayment");
-  // report.rows: one grade per check
+test("safe", async ({ idem }) => {
+  // Fails on any Unsafe grade.
+  await idem.check("createPayment");
 });
 ```
 
-Both attach the Markdown and JSON reports to the test. An operation can also be passed inline: `idem.check({ id, method, path, body })`.
+It reads `idempotency.config.ts` by default. Requests go through Playwright's `request`, so they show in traces.
 
-## GitHub Action
+### GitHub Action
 
 ```yaml
-- uses: haziqasjad/idempotency-check/action@main # pin to a release tag or commit once released
-  with:
-    config: idempotency.config.ts
-    spec: openapi.yaml
-    # checks: C1,C2,C3
-    # strict: "true"
-    # test-reporter: "true"   # opt-in: show JUnit results with dorny/test-reporter (pinned to a commit SHA)
+# Start your API and wait for it.
+- run: npm start &
+- run: npx wait-on tcp:3000
+# @main to try it; pin a commit SHA in CI.
+- uses: haziqasjad/idempotency-check/action@main
 ```
 
-By default the Action writes the Markdown report to the job summary and uploads JSON, JUnit and Markdown as an artifact. It fails the step on any Unsafe grade (`fail-on-unsafe: "false"` to only report). Outputs: `exit-code` and `report-json`. Every action it uses is pinned to a full commit SHA. See [decision 008](docs/decisions/008-action-reports-and-pinning.md).
+It writes the report to the job summary and uploads JSON, JUnit and Markdown. It fails the step on an Unsafe grade or a config error; set `fail-on-unsafe` to `"false"` to only report. The Action builds from source, so it works before the npm release.
 
-## Reference server
+## Worked example
 
-`reference-server/` is a small payments API with one safe variant and several unsafe ones, each with a single planted bug. `reference-server/webhook-handler.ts` does the same for a webhook handler. The checker's own tests run every check against them.
+[Checking a local Spree 6 store](docs/targets/spree.md): a real open-source shop, checked as a signed-in customer, with its database as the cross-check counter.
 
-```sh
-npm run reference-server -- --variant unsafe-no-lock --latency 200
-npm run reference-server -- --variant safe --carts      # Spree-like cart mode, for the setup hook
-npm run webhook-handler -- --variant unsafe-late-dedupe --latency 200
-```
+## Design
 
-## Status
-
-Early development (pre-0.1): not published to npm yet. Design choices are recorded in [docs/decisions/](docs/decisions/), and [docs/why.md](docs/why.md) explains why the tool exists. An adapter for AI payment tools (MCP) is planned.
+Design choices are recorded in [docs/decisions/](docs/decisions/); [docs/why.md](docs/why.md) explains why the tool exists.
 
 ## Development
 
-Requires Node 22 or later.
+Requires Node 22.18 or later.
 
 ```sh
-npm install
-npm run demo             # the 30-second demo
-npm test                 # unit tests and the self-test
-npm run test:playwright  # the Playwright fixture
-npm run test:repeat      # timing checks, 20 runs per variant
+npm ci
+npm run demo
+npm test
+npm run test:playwright
 npm run typecheck
+# timing checks, 20 runs per variant:
+npm run test:repeat
 ```
 
 ## Licence

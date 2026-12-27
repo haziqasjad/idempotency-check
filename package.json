@@ -2,11 +2,11 @@
   "name": "idempotency-check",
   "version": "0.0.0",
   "private": true,
-  "description": "Checks that a retried, duplicated or parallel request to your API causes exactly one side effect. Reads OpenAPI; runs as a CLI, a Playwright fixture and a GitHub Action.",
+  "description": "Checks whether your API is safe to retry: counts side effects under replays, parallel requests and lost replies. CLI, Playwright fixture and GitHub Action; reads OpenAPI.",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "bin": {
     "idempotency-check": "dist/cli.js"
@@ -35,7 +35,8 @@
     "test:repeat": "IDEM_REPEAT=20 node --import tsx --test --test-reporter=spec test/self-test/c3-c5.test.ts test/self-test/webhooks.test.ts test/self-test/setup-carts.test.ts",
     "test:playwright": "playwright test",
     "webhook-handler": "tsx reference-server/webhook-cli.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "prepare": "npm run build"
   },
   "repository": {
     "type": "git",

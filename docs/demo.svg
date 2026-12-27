@@ -1,21 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1016" height="328" viewBox="0 0 1016 328" role="img" aria-label="idempotency-check demo: checks C1 to C7 against a safe reference server and three with planted bugs; each planted bug shows UNSAFE on the checks that catch it">
-  <title>idempotency-check demo: checks C1 to C7 against a safe reference server and three with planted bugs; each planted bug shows UNSAFE on the checks that catch it</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="552" height="214" viewBox="0 0 552 214" role="img" aria-label="idempotency-check demo summary: checks C1 to C7 against a safe reference server and three with planted bugs; each planted bug shows UNSAFE on the checks that catch it">
+  <title>idempotency-check demo summary: checks C1 to C7 against a safe reference server and three with planted bugs; each planted bug shows UNSAFE on the checks that catch it</title>
   <rect width="100%" height="100%" rx="10" fill="#0d1117"/>
   <circle cx="20" cy="18" r="6" fill="#ff5f56"/><circle cx="40" cy="18" r="6" fill="#ffbd2e"/><circle cx="60" cy="18" r="6" fill="#27c93f"/>
+  <text x="276" y="23" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#8b949e">npm run demo · summary</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-  <text x="22" y="46" xml:space="preserve"><tspan fill="#c9d1d9" font-weight="bold">$ npm run demo</tspan></text>
-  <text x="22" y="65" xml:space="preserve"></text>
-  <text x="22" y="84" xml:space="preserve"><tspan fill="#c9d1d9">idempotency-check against the reference server: three planted bugs, one safe variant</tspan></text>
-  <text x="22" y="103" xml:space="preserve"></text>
-  <text x="22" y="122" xml:space="preserve"><tspan fill="#c9d1d9">               safe        new-key     no-lock     no-scope    </tspan></text>
-  <text x="22" y="141" xml:space="preserve"><tspan fill="#c9d1d9">C1 replay      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan></text>
-  <text x="22" y="160" xml:space="preserve"><tspan fill="#c9d1d9">C2 new body    </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan></text>
-  <text x="22" y="179" xml:space="preserve"><tspan fill="#c9d1d9">C3 parallel    </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan></text>
-  <text x="22" y="198" xml:space="preserve"><tspan fill="#c9d1d9">C4 lost reply  </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan></text>
-  <text x="22" y="217" xml:space="preserve"><tspan fill="#c9d1d9">C5 overlap     </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan></text>
-  <text x="22" y="236" xml:space="preserve"><tspan fill="#c9d1d9">C6 no key      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#e3b341">Key needed  </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan></text>
-  <text x="22" y="255" xml:space="preserve"><tspan fill="#c9d1d9">C7 two users   </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan></text>
-  <text x="22" y="274" xml:space="preserve"></text>
-  <text x="22" y="293" xml:space="preserve"><tspan fill="#8b949e">Safe = one side effect · Key needed = duplicates without a key · UNSAFE = duplicates or a wrong answer with a key</tspan></text>
+  <text x="22" y="46" xml:space="preserve"><tspan fill="#c9d1d9">               safe        new-key     no-lock     no-scope</tspan></text>
+  <text x="22" y="65" xml:space="preserve"><tspan fill="#c9d1d9">C1 replay      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe</tspan></text>
+  <text x="22" y="84" xml:space="preserve"><tspan fill="#c9d1d9">C2 new body    </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe</tspan></text>
+  <text x="22" y="103" xml:space="preserve"><tspan fill="#c9d1d9">C3 parallel    </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe</tspan></text>
+  <text x="22" y="122" xml:space="preserve"><tspan fill="#c9d1d9">C4 lost reply  </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe</tspan></text>
+  <text x="22" y="141" xml:space="preserve"><tspan fill="#c9d1d9">C5 overlap     </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#ff7b72">UNSAFE      </tspan><tspan fill="#7ee787">Safe</tspan></text>
+  <text x="22" y="160" xml:space="preserve"><tspan fill="#c9d1d9">C6 no key      </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#e3b341">Key needed  </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe</tspan></text>
+  <text x="22" y="179" xml:space="preserve"><tspan fill="#c9d1d9">C7 two users   </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#7ee787">Safe        </tspan><tspan fill="#ff7b72">UNSAFE</tspan></text>
   </g>
 </svg>
