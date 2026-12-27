@@ -167,6 +167,8 @@ export interface Config {
   checks?: CheckId[];
   /** Turn "Allowed by the draft but risky" into Unsafe (same as --strict). */
   strict?: boolean;
+  /** Do not fail a run in which nothing could be graded (same as --allow-untestable). See decision 011. */
+  allowUntestable?: boolean;
 }
 
 export type CheckId = "C1" | "C2" | "C3" | "C4" | "C5" | "C6" | "C7" | "C8" | "W1" | "W2" | "W3" | "W4";

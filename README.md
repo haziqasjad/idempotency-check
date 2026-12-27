@@ -156,7 +156,7 @@ export default config;
 - **Two users** let C7 run; with one, C7 is Not testable.
 - **No count endpoint?** The counter can be a function that queries your database.
 
-Exit codes: 0 no Unsafe grade, 1 at least one Unsafe, 2 config or usage error. Not testable alone exits 0, so a misconfigured counter (every case Not testable) still exits 0: check the report, or fail the job when nothing was graded (see the usage guide).
+Exit codes: 0 no Unsafe grade, 1 at least one Unsafe, 2 config error or nothing graded. If every case is Not testable (usually a misconfigured counter), the run fails with exit code 2 ([decision 011](docs/decisions/011-nothing-graded-fails.md)). Some Not testable cases alongside graded ones still pass.
 
 The [usage guide](docs/usage.md) covers the rest: every CLI flag, reports (JSON, JUnit, Markdown), tuning, per-case setup, the cross-check counter, webhooks, the Playwright fixture and the GitHub Action.
 

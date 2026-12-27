@@ -5,7 +5,7 @@ export { formatJson } from "./core/report/json.js";
 export { formatJunit } from "./core/report/junit.js";
 export { formatMarkdown } from "./core/report/markdown.js";
 export { FaultProxy, withProxy, type Fault } from "./core/proxy.js";
-export { grade } from "./core/grade.js";
+export { grade, nothingGraded, NOTHING_GRADED_MESSAGE } from "./core/grade.js";
 export { formatConsole } from "./core/report/console.js";
 export { loadSpec, listOperations, type SpecOperation } from "./core/spec.js";
 export { readCount, CounterError } from "./core/counter.js";

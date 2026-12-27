@@ -41,6 +41,18 @@ test("with no config anywhere, the error says what is missing", async ({ idem })
   await expect(idem.run("createPayment")).rejects.toThrow(/baseUrl must be an http/);
 });
 
+test.describe("nothing graded (decision 011)", () => {
+  const broken = () => ({ ...configFor("safe"), counter: { url: `${servers.get("safe")!.url}/no-such-counter?r={runId}` } });
+  test("check() fails a run in which nothing could be graded", async ({ idem }) => {
+    await expect(idem.check("createPayment", { checks: ["C1"], config: broken() })).rejects.toThrow(/nothing was graded/);
+  });
+  test("allowUntestable accepts it; run() never throws for it", async ({ idem }) => {
+    const report = await idem.check("createPayment", { checks: ["C1"], config: broken(), allowUntestable: true });
+    expect(report.rows[0]!.grade).toBe("Not testable");
+    expect((await idem.run("createPayment", { checks: ["C1"], config: broken() })).rows[0]!.grade).toBe("Not testable");
+  });
+});
+
 test.describe("planted bugs", () => {
   test("unsafe-new-key: check() fails the test with the console report", async ({ idem }) => {
     const err = await idem.check("createPayment", { checks: ["C1", "C4"], config: configFor("unsafe-new-key") }).catch((e: Error) => e);

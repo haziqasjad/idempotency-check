@@ -77,7 +77,7 @@ The function must return a number. Database drivers often return counts as strin
 
 The count is read twice, 250 ms apart (`settleMs`), so late writes are seen.
 
-**A misconfigured counter does not fail the run.** If the counter cannot be read, every case is Not testable, and Not testable alone exits 0. Check the report, or fail the job when nothing was graded (see [GitHub Action](#github-action)).
+**A misconfigured counter fails the run.** If the counter cannot be read, every case is Not testable, and a run that graded nothing exits 2 with "nothing was graded" ([decision 011](decisions/011-nothing-graded-fails.md)). Use `--allow-untestable`, or `allowUntestable: true` in the config, to accept such a run.
 
 **Duplicate types.** Reasons name what was duplicated:
 
@@ -101,6 +101,7 @@ npx idempotency-check check -c config/idem.ts --spec openapi.yaml
 npx idempotency-check check --checks C1,C3 --operation createPayment
 npx idempotency-check check --checks C8    # key expiry: opt-in
 npx idempotency-check check --strict       # the draft warning fails too
+npx idempotency-check check --allow-untestable  # accept a run that graded nothing
 npx idempotency-check check -v             # every request of every case
 npx idempotency-check list --spec openapi.yaml   # operations worth checking
 npx idempotency-check checks               # what each check does
@@ -108,7 +109,7 @@ npx idempotency-check checks               # what each check does
 
 Default checks: C1-C7 for operations and W1-W4 for webhooks. C8 waits for the key's time-to-live, so it runs only when named.
 
-**Exit codes:** 0 no Unsafe grade, 1 at least one Unsafe grade, 2 config or usage error. Not testable alone exits 0. "Allowed by the draft but risky" is a warning and exits 0 unless `--strict`.
+**Exit codes:** 0 no Unsafe grade, 1 at least one Unsafe grade, 2 config or usage error, or nothing could be graded (every case Not testable; `--allow-untestable` turns this off). Some Not testable cases alongside graded ones exit 0. "Allowed by the draft but risky" is a warning and exits 0 unless `--strict`.
 
 ## Reports
 
@@ -232,27 +233,13 @@ jobs:
 | `checks` | C1-C7, plus W1-W4 for webhooks | Comma-separated checks |
 | `operations` | all | Comma-separated operation ids |
 | `strict` | `"false"` | Treat the draft warning as Unsafe |
+| `allow-untestable` | `"false"` | Do not fail when nothing could be graded |
 | `working-directory` | `.` | Where the config and spec live |
 | `fail-on-unsafe` | `"true"` | Fail the step on any Unsafe grade |
 | `test-reporter` | `"false"` | Opt-in: show JUnit results with dorny/test-reporter |
 | `job-summary`, `upload-artifact` | `"true"` | Write the job summary; upload the reports |
 
-Outputs: `exit-code` and `report-json`. To fail the job when nothing could be graded (for example a misconfigured counter), add a step after it:
-
-```yaml
-- uses: haziqasjad/idempotency-check/action@main
-  id: idem
-- env:
-    REPORT: ${{ steps.idem.outputs.report-json }}
-  run: |
-    node -e '
-      const r = require(process.argv[1]);
-      if (!r.rows.some((x) => x.grade !== "Not testable")) {
-        console.error("nothing was graded"); process.exit(1);
-      }' "$REPORT"
-```
-
- The step always fails on exit code 2 (config or setup error). The Action builds the checker from its own source, so it works before the npm release. Every action it uses is pinned to a full commit SHA ([decision 008](decisions/008-action-reports-and-pinning.md)). Once there is a release, pin `@main` to a tag or commit.
+Outputs: `exit-code` and `report-json`. The step always fails on exit code 2: a config or setup error, or a run that graded nothing. The Action builds the checker from its own source, so it works before the npm release. Every action it uses is pinned to a full commit SHA ([decision 008](decisions/008-action-reports-and-pinning.md)). Once there is a release, pin `@main` to a tag or commit.
 
 ## Reference server
 

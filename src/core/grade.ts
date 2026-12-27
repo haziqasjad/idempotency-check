@@ -59,3 +59,15 @@ function gradeOne(operation: string, check: CheckId, obs: Observation[], strict:
 const firstNote = (obs: Observation[]) => obs.flatMap((o) => o.notes)[0];
 
 export const GRADE_ORDER: Grade[] = ["Unsafe", RISKY, "Not testable", "Safe only with a key", "Safe"];
+
+/**
+ * True when a run graded nothing: no rows, or every row Not testable. Such a run usually means
+ * a misconfigured counter or setup, so the CLI, the Action and the Playwright fixture fail it
+ * unless allowUntestable is set (decision 011).
+ */
+export function nothingGraded(rows: GradeRow[]): boolean {
+  return rows.every((r) => r.grade === "Not testable");
+}
+
+export const NOTHING_GRADED_MESSAGE =
+  "nothing was graded: every case was Not testable (check the counter, the setup and the example body)";

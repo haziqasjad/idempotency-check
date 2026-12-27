@@ -8,6 +8,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { ConfigError, findConfig, loadConfig } from "./core/config.js";
+import { NOTHING_GRADED_MESSAGE, nothingGraded } from "./core/grade.js";
 import { formatConsole } from "./core/report/console.js";
 import { formatJson } from "./core/report/json.js";
 import { formatJunit } from "./core/report/junit.js";
@@ -27,12 +28,14 @@ Options for check:
   --checks C1,C2,...     checks to run (default: C1-C7; C8 key expiry runs only when named)
   --operation <id>       only this operation (repeatable)
   --strict               treat "Allowed by the draft but risky" as Unsafe
+  --allow-untestable     do not fail when nothing could be graded
   --json <file>          also write a JSON report
   --junit <file>         also write a JUnit XML report
   --markdown <file>      also write a Markdown report (for example $GITHUB_STEP_SUMMARY)
   -v, --verbose          show every request of every case
 
-Exit codes: 0 no Unsafe grade, 1 at least one Unsafe grade, 2 usage or setup error.`;
+Exit codes: 0 no Unsafe grade, 1 at least one Unsafe grade, 2 usage or setup error, or nothing
+could be graded (every case Not testable; --allow-untestable turns this off).`;
 
 class UsageError extends Error {}
 
@@ -52,6 +55,7 @@ export async function main(argv: string[]): Promise<number> {
       checks: { type: "string" },
       operation: { type: "string", multiple: true },
       strict: { type: "boolean" },
+      "allow-untestable": { type: "boolean" },
       json: { type: "string" },
       junit: { type: "string" },
       markdown: { type: "string" },
@@ -88,7 +92,13 @@ export async function main(argv: string[]): Promise<number> {
     if (values.json) await write(values.json, formatJson(report));
     if (values.junit) await write(values.junit, formatJunit(report));
     if (values.markdown) await write(values.markdown, formatMarkdown(report));
-    return report.rows.some((r) => r.grade === "Unsafe") ? 1 : 0;
+    if (report.rows.some((r) => r.grade === "Unsafe")) return 1;
+    // A run that graded nothing is almost always a broken counter or setup: fail it (decision 011).
+    if (nothingGraded(report.rows) && !(values["allow-untestable"] ?? config.allowUntestable)) {
+      console.error(`error: ${NOTHING_GRADED_MESSAGE}. Use --allow-untestable to accept such a run.`);
+      return 2;
+    }
+    return 0;
   }
 
   throw new UsageError(`unknown command "${cmd}"`);

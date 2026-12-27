@@ -11,6 +11,7 @@
 // the Markdown and JSON reports to the test.
 import { test as base, expect, type APIRequestContext } from "@playwright/test";
 import { ConfigError, findConfig, loadConfig, validateConfig } from "./core/config.js";
+import { NOTHING_GRADED_MESSAGE, nothingGraded } from "./core/grade.js";
 import { formatConsole } from "./core/report/console.js";
 import { formatJson } from "./core/report/json.js";
 import { formatMarkdown } from "./core/report/markdown.js";
@@ -21,6 +22,8 @@ import type { CheckId, Config, OperationConfig, Report } from "./core/types.js";
 export interface IdemCheckOptions {
   checks?: CheckId[];
   strict?: boolean;
+  /** Do not fail when nothing could be graded (decision 011). */
+  allowUntestable?: boolean;
   /** Changes to the config for this call only, for example a different baseUrl or users. */
   config?: Partial<Config>;
 }
@@ -28,7 +31,7 @@ export interface IdemCheckOptions {
 export interface Idem {
   /** Run checks on one operation (an id from the config, or a full operation) and return the report. */
   run(operation: string | OperationConfig, opts?: IdemCheckOptions): Promise<Report>;
-  /** Like run(), but fails the test when any grade is Unsafe. */
+  /** Like run(), but fails the test when any grade is Unsafe, or when nothing could be graded. */
   check(operation: string | OperationConfig, opts?: IdemCheckOptions): Promise<Report>;
 }
 
@@ -83,6 +86,8 @@ export const test = base.extend<IdemFixtures>({
         const report = await run(operation, opts);
         const unsafe = report.rows.filter((r) => r.grade === "Unsafe");
         if (unsafe.length) throw new Error(`idempotency-check: ${unsafe.length} Unsafe\n\n${formatConsole(report)}`);
+        const allow = opts?.allowUntestable ?? opts?.config?.allowUntestable ?? (await baseConfig()).allowUntestable;
+        if (nothingGraded(report.rows) && !allow) throw new Error(`idempotency-check: ${NOTHING_GRADED_MESSAGE}\n\n${formatConsole(report)}`);
         return report;
       },
     });

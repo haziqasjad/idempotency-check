@@ -128,3 +128,58 @@ describe("CLI", () => {
       assert.match(await readFile(join(dir, "r/summary.md"), "utf8"), /security: bob was sent alice's reply/);
     }));
 });
+
+// Decision 011: a run that graded nothing fails with exit code 2, unless allowed.
+describe("nothing graded", () => {
+  async function runCli(args: string[], cfg: Record<string, unknown>) {
+    const dir = await mkdtemp(join(tmpdir(), "idem-"));
+    const file = join(dir, "idempotency.config.json");
+    await writeFile(file, JSON.stringify(cfg));
+    const log = console.log, err = console.error;
+    const errors: string[] = [];
+    console.log = () => {};
+    console.error = (m: string) => errors.push(String(m));
+    try {
+      return { code: await main(["check", "-c", file, ...args]), errors };
+    } finally {
+      console.log = log;
+      console.error = err;
+    }
+  }
+  const cfg = (base: string, counter: string, extra: Record<string, unknown> = {}) => ({
+    baseUrl: base, settleMs: 10,
+    users: { alice: { headers: { Authorization: "Bearer alice" } } },
+    counter: { url: `${base}${counter}` },
+    operations: [{ id: "createPayment", method: "POST", path: "/payments", body: { amount: 5, currency: "usd", reference: "{runId}" } }],
+    ...extra,
+  });
+
+  test("a broken counter (every case Not testable) exits 2 with a clear message", () =>
+    withServer({ variant: "safe" }, async (base) => {
+      const { code, errors } = await runCli(["--checks", "C1,C2"], cfg(base, "/no-such-counter?r={runId}"));
+      assert.equal(code, 2);
+      assert.match(errors.join("\n"), /nothing was graded/);
+    }));
+
+  test("--allow-untestable, or allowUntestable in the config, accepts such a run", () =>
+    withServer({ variant: "safe" }, async (base) => {
+      assert.equal((await runCli(["--checks", "C1", "--allow-untestable"], cfg(base, "/no-such-counter?r={runId}"))).code, 0);
+      assert.equal((await runCli(["--checks", "C1"], cfg(base, "/no-such-counter?r={runId}", { allowUntestable: true }))).code, 0);
+    }));
+
+  test("a run where only some cases are Not testable still passes", () =>
+    withServer({ variant: "safe" }, async (base) => {
+      // C7 needs two users, so it is Not testable here; C1 is graded Safe.
+      const { code } = await runCli(["--checks", "C1,C7"], cfg(base, "/admin/payments?reference={runId}"));
+      assert.equal(code, 0);
+    }));
+
+  test("Unsafe still exits 1, before the nothing-graded rule", () =>
+    withServer({ variant: "unsafe-new-key" }, async (base) => {
+      assert.equal((await runCli(["--checks", "C1"], cfg(base, "/admin/payments?reference={runId}"))).code, 1);
+    }));
+
+  test("allowUntestable must be a boolean", () => {
+    assert.ok(validateConfig({ ...good, allowUntestable: "yes" }).some((e) => /allowUntestable must be true or false/.test(e)));
+  });
+});

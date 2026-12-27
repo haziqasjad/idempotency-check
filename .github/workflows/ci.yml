@@ -91,15 +91,38 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:4021
 
+      - name: A config whose counter does not exist (nothing can be graded)
+        run: |
+          cat > broken.config.json <<'JSON'
+          { "baseUrl": "http://127.0.0.1:4020", "settleMs": 10,
+            "users": { "alice": { "headers": { "Authorization": "Bearer alice" } } },
+            "counter": { "url": "http://127.0.0.1:4020/no-such-counter?r={runId}" },
+            "operations": [{ "id": "createPayment", "method": "POST", "path": "/payments",
+              "body": { "amount": 5, "currency": "usd", "reference": "{runId}" } }] }
+          JSON
+
+      - name: Action on the broken counter (must exit 2, decision 011)
+        id: nothing
+        continue-on-error: true
+        uses: ./action
+        with:
+          config: broken.config.json
+          checks: C1,C2
+          artifact-name: reports-nothing-graded
+          reports-dir: reports-nothing
+
       - name: Both results are as designed
         env:
           SAFE: ${{ steps.safe.outputs.exit-code }}
           UNSAFE: ${{ steps.unsafe.outputs.exit-code }}
           UNSAFE_JSON: ${{ steps.unsafe.outputs.report-json }}
+          NOTHING: ${{ steps.nothing.outputs.exit-code }}
         run: |
           echo "safe exit code: $SAFE, unsafe-no-lock exit code: $UNSAFE"
           test "$SAFE" = "0"
           test "$UNSAFE" = "1"
+          echo "nothing-graded exit code: $NOTHING"
+          test "$NOTHING" = "2"
           node -e '
             const r = require(process.env.UNSAFE_JSON);
             const g = Object.fromEntries(r.rows.map((x) => [x.check, x.grade]));
