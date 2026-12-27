@@ -49,10 +49,10 @@ export function makeWebhookContext(config: Config, wh: WebhookConfig, counter: C
       return { method: "POST", url, headers: { "content-type": "application/json", ...wh.headers, ...sig }, body: sent };
     },
     send: (req, timeoutMs) => transport(req, timeoutMs ?? config.timeoutMs ?? 10_000),
-    count: (runId) => readCount(counter, { runId, operation: wh.id }, config.settleMs, config.timeoutMs),
+    count: (runId) => readCount(counter, { runId, operation: wh.id, vars: {} }, config.settleMs, config.timeoutMs),
     async readState(runId) {
       if (!wh.outOfOrder) throw new Error("no outOfOrder.state configured");
-      return readValue(wh.outOfOrder.state, { runId, operation: wh.id }, config.timeoutMs);
+      return readValue(wh.outOfOrder.state, { runId, operation: wh.id, vars: {} }, config.timeoutMs);
     },
   };
 }

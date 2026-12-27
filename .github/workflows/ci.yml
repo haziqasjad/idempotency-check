@@ -21,9 +21,10 @@ jobs:
       - run: npm run build
       - run: npm test
   timing-repeat:
-    # C3-C5 depend on timing: each variant runs 20 times and must give the same grade every time.
+    # C3-C5 and W4 depend on timing: each variant runs 20 times (with and without the setup
+    # hook's cart mode) and must give the same grade every time.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

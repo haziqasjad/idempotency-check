@@ -10,6 +10,7 @@ const { values } = parseArgs({
     latency: { type: "string", default: "0" },
     "key-in": { type: "string", default: "header" },
     "ttl-ms": { type: "string" },
+    carts: { type: "boolean", default: false },
   },
 });
 
@@ -23,7 +24,8 @@ const server = new ReferenceServer({
   latencyMs: Number(values.latency),
   keyIn: values["key-in"] === "body" ? "body" : "header",
   ...(values["ttl-ms"] ? { ttlMs: Number(values["ttl-ms"]) } : {}),
+  carts: values.carts,
 });
 const url = await server.start(Number(values.port));
-console.log(`reference server (${variant}) listening on ${url}`);
+console.log(`reference server (${variant}${values.carts ? ", cart mode" : ""}) listening on ${url}`);
 console.log(`planted bug: ${PLANTED[variant].bug}`);

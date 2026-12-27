@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ReferenceServer, type ReferenceServerOptions } from "../reference-server/server.js";
+import type { Config, OperationConfig } from "../src/core/types.js";
 
 export interface Res { status: number; headers: Headers; body: any }
 
@@ -30,3 +31,20 @@ export async function withServer<T>(opts: ReferenceServerOptions, fn: (base: str
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Config for the reference server in cart mode: a declarative setup creates a cart per case and user. */
+export function cartConfig(base: string, op: Partial<OperationConfig> = {}): Config {
+  return {
+    baseUrl: base,
+    settleMs: 10,
+    users: { alice: { headers: { Authorization: "Bearer alice" } }, bob: { headers: { Authorization: "Bearer bob" } } },
+    setup: { method: "POST", path: "/carts", body: {}, extract: { cartId: "id", cartToken: "token" } },
+    counter: { url: `${base}/admin/payments?cart={cartId}`, path: "count" },
+    operations: [{
+      id: "cartPayment", method: "POST", path: "/carts/{cartId}/payments",
+      headers: { "X-Cart-Token": "{cartToken}" },
+      body: { amount: 500, currency: "usd" }, // no {runId}: each case has its own cart
+      holdMs: 200, ...op,
+    }],
+  };
+}

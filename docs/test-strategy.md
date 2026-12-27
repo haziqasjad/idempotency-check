@@ -35,3 +35,7 @@ The CI job `action-self-test` runs this repo's own Action (`./action`) twice: on
 | `unsafe-order` | a refund before its order is overwritten by the late success | W2 |
 
 `test/webhook-handler.test.ts` proves each variant behaves as designed. `test/self-test/webhooks.test.ts` runs W1-W4 on every variant (20 times each in `npm run test:repeat`), and also runs a handler with a different signature scheme through a custom signer.
+
+## Setup hook (cart mode)
+
+`ReferenceServer({ carts: true })` is shaped like Spree's Store API: `POST /carts` returns `{ id, token }`, payments go to `/carts/{id}/payments` with the `X-Cart-Token` header, and keys are scoped to the cart. `test/self-test/setup-carts.test.ts` runs C1-C7 on every variant through a declarative setup and expects the same grades as without carts. It also checks C8, a failing setup and a missing value (both Not testable). `test/setup.test.ts` covers the function form (once per case and user), counter functions getting the values, cart mode itself, and config validation.

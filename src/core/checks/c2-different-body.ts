@@ -14,6 +14,7 @@ import { newKey } from "../key.js";
 import { clientError, ok } from "../request.js";
 import { fill, getPath, setPath } from "../template.js";
 import type { Observation } from "../types.js";
+import { caseFailure } from "./common.js";
 
 export async function c2DifferentBody(ctx: CheckContext): Promise<Observation[]> {
   const runId = ctx.newRunId();
@@ -27,8 +28,8 @@ export async function c2DifferentBody(ctx: CheckContext): Promise<Observation[]>
       return [obs];
     }
     const key = newKey();
-    const firstReq = ctx.build(runId, key);
-    const secondReq = ctx.build(runId, key, { bodyTemplate: resolveSecond(changed, firstReq.body, runId) });
+    const firstReq = await ctx.build(runId, key);
+    const secondReq = await ctx.build(runId, key, { bodyTemplate: resolveSecond(changed, firstReq.body, runId) });
     const first = await ctx.send(firstReq);
     const second = await ctx.send(secondReq);
     obs.requests.push({ label: "first", status: first.status, ms: first.ms }, { label: `changed ${changed.what}`, status: second.status, ms: second.ms });
@@ -65,7 +66,7 @@ export async function c2DifferentBody(ctx: CheckContext): Promise<Observation[]>
       obs.notes.push(`refused with ${second.status}, no extra side effect (draft-09 section 2.7 suggests 422)`);
     }
   } catch (e) {
-    obs.notTestable = `request or count failed: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e);
   }
   return [obs];
 }

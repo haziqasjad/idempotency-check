@@ -41,6 +41,12 @@ export interface ReferenceServerOptions {
   keyName?: string;
   /** How long a key is remembered, in ms (default 24 hours, as in Spree's docs). */
   ttlMs?: number;
+  /**
+   * Cart mode, shaped like Spree's Store API: POST /carts returns { id, token }, payments live
+   * at POST /carts/:id/payments and need the X-Cart-Token header, and keys are scoped to the
+   * cart token instead of the user. Exercises the checker's setup hook (decision 009).
+   */
+  carts?: boolean;
 }
 
 export interface Payment {
@@ -50,6 +56,8 @@ export interface Payment {
   amount: number;
   currency: string;
   reference: string | null;
+  /** The cart the payment belongs to (cart mode only). */
+  cart: string | null;
   status: "succeeded";
   created: string;
 }
@@ -70,6 +78,7 @@ export class ReferenceServer {
   private server?: Server;
   private readonly payments: Payment[] = [];
   private readonly idem = new Map<string, IdemEntry>();
+  private readonly cartTokens = new Map<string, { token: string; user: string }>();
   private readonly opts: Required<ReferenceServerOptions>;
   url = "";
 
@@ -81,6 +90,7 @@ export class ReferenceServer {
       keyIn,
       keyName: opts.keyName ?? (keyIn === "header" ? "Idempotency-Key" : "payment_id"),
       ttlMs: opts.ttlMs ?? 24 * 60 * 60 * 1000,
+      carts: opts.carts ?? false,
     };
     if (!VARIANTS.includes(this.opts.variant)) throw new Error(`unknown variant ${this.opts.variant}`);
     this.variant = this.opts.variant;
@@ -119,14 +129,32 @@ export class ReferenceServer {
     // The count endpoint the checker's oracle reads. No auth: this is a local test server.
     if (req.method === "GET" && url.pathname === "/admin/payments") {
       const ref = url.searchParams.get("reference");
-      const data = this.payments.filter((p) => ref === null || p.reference === ref);
+      const cart = url.searchParams.get("cart");
+      const data = this.payments.filter((p) => (ref === null || p.reference === ref) && (cart === null || p.cart === cart));
       return json(res, 200, { count: data.length, data });
     }
-    if (url.pathname !== "/payments") return problem(res, 404, "Not found");
-    if (req.method !== "POST") return problem(res, 405, "Method not allowed");
 
     const auth = req.headers.authorization ?? "";
     const user = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    const cartPath = url.pathname.match(/^\/carts\/([^/]+)\/payments$/);
+    let cartId: string | null = null;
+    if (this.opts.carts) {
+      if (url.pathname === "/carts" && req.method === "POST") {
+        if (!user) return problem(res, 401, "Missing bearer token");
+        const id = newId("cart");
+        const token = randomBytes(12).toString("hex");
+        this.cartTokens.set(id, { token, user });
+        return json(res, 201, { id, token });
+      }
+      if (!cartPath) return problem(res, 404, "Not found");
+      const cart = this.cartTokens.get(cartPath[1]!);
+      if (!cart) return problem(res, 404, "Cart not found");
+      if (req.headers["x-cart-token"] !== cart.token) return problem(res, 403, "Wrong or missing X-Cart-Token");
+      cartId = cartPath[1]!;
+    } else if (url.pathname !== "/payments") {
+      return problem(res, 404, "Not found");
+    }
+    if (req.method !== "POST") return problem(res, 405, "Method not allowed");
     if (!user) return problem(res, 401, "Missing bearer token");
 
     let body: Record<string, unknown>;
@@ -146,11 +174,13 @@ export class ReferenceServer {
       if (key === undefined && v !== "keyed" && v !== "unsafe-new-key") {
         return problem(res, 400, "Idempotency-Key is missing", `Send an ${this.opts.keyName} with this request.`, "idempotency_key_missing");
       }
-      const [status, out] = await this.pay(user, body);
+      const [status, out] = await this.pay(user, body, cartId);
       return json(res, status, out);
     }
 
-    const scope = v === "unsafe-no-scope" ? key : `${user}\n${key}`;
+    // Keys are scoped to the caller: the user, or in cart mode the cart (as in Spree).
+    const caller = cartId ? `cart:${cartId}` : user;
+    const scope = v === "unsafe-no-scope" ? key : `${caller}\n${key}`;
     const fingerprint = this.fingerprint(body);
     const prior = this.lookup(scope);
 
@@ -170,7 +200,7 @@ export class ReferenceServer {
 
     const expiresAt = Date.now() + this.opts.ttlMs;
     if (v !== "unsafe-no-lock") this.idem.set(scope, { fingerprint, inFlight: true, expiresAt });
-    const [status, out] = await this.pay(user, body);
+    const [status, out] = await this.pay(user, body, cartId);
     this.idem.set(scope, { fingerprint, inFlight: false, expiresAt, status, body: out });
     return json(res, status, out);
   }
@@ -201,7 +231,7 @@ export class ReferenceServer {
     return e;
   }
 
-  private async pay(user: string, body: Record<string, unknown>): Promise<[number, unknown]> {
+  private async pay(user: string, body: Record<string, unknown>, cart: string | null = null): Promise<[number, unknown]> {
     await sleep(this.opts.latencyMs);
     const { amount, currency, reference } = body;
     if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0) {
@@ -217,6 +247,7 @@ export class ReferenceServer {
       amount,
       currency: currency.toLowerCase(),
       reference: typeof reference === "string" ? reference : null,
+      cart,
       status: "succeeded",
       created: new Date().toISOString(),
     };

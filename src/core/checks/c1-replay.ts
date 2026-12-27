@@ -9,6 +9,7 @@ import { duplicatesFromCount, describeDuplicates, noDuplicates } from "../duplic
 import { newKey } from "../key.js";
 import { clientError, ok } from "../request.js";
 import type { Observation } from "../types.js";
+import { caseFailure } from "./common.js";
 
 export async function c1Replay(ctx: CheckContext): Promise<Observation[]> {
   return [await replayCase(ctx, true), await replayCase(ctx, false)];
@@ -21,7 +22,7 @@ async function replayCase(ctx: CheckContext, keyed: boolean): Promise<Observatio
   };
   const tag = keyed ? "with a key" : "without a key";
   try {
-    const req = ctx.build(runId, keyed ? newKey() : undefined);
+    const req = await ctx.build(runId, keyed ? newKey() : undefined);
     const first = await ctx.send(req);
     const second = await ctx.send(req);
     obs.requests.push({ label: "first", status: first.status, ms: first.ms }, { label: "retry", status: second.status, ms: second.ms });
@@ -58,7 +59,7 @@ async function replayCase(ctx: CheckContext, keyed: boolean): Promise<Observatio
     if (differentAnswer) obs.notes.push(`retry got a different answer: ${obs.diffs!.slice(0, 3).join("; ")}`);
     if (!obs.failed) obs.notes.push(keyed ? "one side effect, same answer on retry" : "one side effect even without a key");
   } catch (e) {
-    obs.notTestable = `request or count failed ${tag}: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e, tag);
   }
   return obs;
 }

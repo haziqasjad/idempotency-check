@@ -19,8 +19,9 @@ async function readOnce(counter: Counter, ctx: CountContext, timeoutMs: number):
     if (typeof n !== "number" || !Number.isFinite(n)) throw new CounterError(`count function returned ${JSON.stringify(n)}, not a number`);
     return n;
   }
-  const url = fill(counter.url, { runId: encodeURIComponent(ctx.runId), operation: encodeURIComponent(ctx.operation) });
-  const res = await fetch(url, { headers: { accept: "application/json", ...counter.headers }, signal: AbortSignal.timeout(timeoutMs) });
+  const raw = { ...(ctx.vars ?? {}), runId: ctx.runId, operation: ctx.operation };
+  const url = fill(counter.url, Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, encodeURIComponent(v)])));
+  const res = await fetch(url, { headers: { accept: "application/json", ...fill(counter.headers, raw) }, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new CounterError(`count URL answered ${res.status}`);
   const body: unknown = await res.json();
   const path = counter.path ?? "count";
@@ -39,8 +40,9 @@ export async function readCount(counter: Counter, ctx: CountContext, settleMs = 
 /** Read any JSON value through a ValueReader (used by W2 for the final state). */
 export async function readValue(reader: ValueReader, ctx: CountContext, timeoutMs = 10_000): Promise<unknown> {
   if ("read" in reader) return reader.read(ctx);
-  const url = fill(reader.url, { runId: encodeURIComponent(ctx.runId), operation: encodeURIComponent(ctx.operation) });
-  const res = await fetch(url, { headers: { accept: "application/json", ...reader.headers }, signal: AbortSignal.timeout(timeoutMs) });
+  const raw = { ...(ctx.vars ?? {}), runId: ctx.runId, operation: ctx.operation };
+  const url = fill(reader.url, Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, encodeURIComponent(v)])));
+  const res = await fetch(url, { headers: { accept: "application/json", ...fill(reader.headers, raw) }, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new CounterError(`state URL answered ${res.status}`);
   const body: unknown = await res.json();
   return reader.path ? getPath(body, reader.path) : body;

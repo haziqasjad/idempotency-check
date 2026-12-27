@@ -2,6 +2,7 @@
 import type { CheckContext } from "../context.js";
 import { noDuplicates } from "../duplicates.js";
 import type { Reply } from "../request.js";
+import { SetupError } from "../setup.js";
 import type { CheckId, Observation } from "../types.js";
 
 export function newObservation(check: CheckId, ctx: CheckContext, keyed: boolean, runId: string): Observation {
@@ -20,3 +21,10 @@ export function networkError(e: unknown): string {
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const statusList = (rs: Reply[]) => rs.map((r) => r.status).join(", ");
+
+/** Why a case could not run: a failed setup, or a request or count that failed. */
+export function caseFailure(e: unknown, tag?: string): string {
+  const msg = (e as Error).message;
+  if (e instanceof SetupError) return `setup failed${tag ? ` ${tag}` : ""}: ${msg}`;
+  return `request or count failed${tag ? ` ${tag}` : ""}: ${msg}`;
+}

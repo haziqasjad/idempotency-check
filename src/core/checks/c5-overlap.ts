@@ -11,7 +11,7 @@ import { newKey } from "../key.js";
 import { withProxy } from "../proxy.js";
 import { ok } from "../request.js";
 import type { Observation } from "../types.js";
-import { NO_EFFECT, newObservation, sleep } from "./common.js";
+import { caseFailure, NO_EFFECT, newObservation, sleep } from "./common.js";
 
 export async function c5Overlap(ctx: CheckContext): Promise<Observation[]> {
   const runId = ctx.newRunId();
@@ -21,10 +21,10 @@ export async function c5Overlap(ctx: CheckContext): Promise<Observation[]> {
   try {
     await withProxy(ctx.baseUrl, { kind: "hold", ms: holdMs }, async (proxy) => {
       const key = newKey();
-      const firstP = ctx.send(ctx.build(runId, key, { baseUrl: proxy.url }));
+      const firstP = ctx.send(await ctx.build(runId, key, { baseUrl: proxy.url }));
       firstP.catch(() => {});
       await sleep(delay);
-      const retry = await ctx.send(ctx.build(runId, key));
+      const retry = await ctx.send(await ctx.build(runId, key));
       const first = await firstP;
       obs.requests.push({ label: `first (reply held ${holdMs}ms)`, status: first.status, ms: first.ms }, { label: `retry at ${delay}ms`, status: retry.status, ms: retry.ms });
 
@@ -58,7 +58,7 @@ export async function c5Overlap(ctx: CheckContext): Promise<Observation[]> {
       if (counted.count > 1) obs.notes.unshift(`overlapping retry made ${counted.count} side effects (${describeDuplicates(obs.dup)})`);
     });
   } catch (e) {
-    obs.notTestable = `request or count failed: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e);
   }
   return [obs];
 }

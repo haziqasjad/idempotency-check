@@ -7,7 +7,7 @@ import type { CheckContext } from "../context.js";
 import { newKey } from "../key.js";
 import { ok } from "../request.js";
 import type { Observation } from "../types.js";
-import { NO_EFFECT, newObservation, sleep } from "./common.js";
+import { caseFailure, NO_EFFECT, newObservation, sleep } from "./common.js";
 
 export async function c8Expiry(ctx: CheckContext): Promise<Observation[]> {
   const runId = ctx.newRunId();
@@ -19,7 +19,7 @@ export async function c8Expiry(ctx: CheckContext): Promise<Observation[]> {
   }
   const margin = ctx.op.expiryMarginMs ?? Math.max(50, Math.round(ttl * 0.2));
   try {
-    const req = ctx.build(runId, newKey());
+    const req = await ctx.build(runId, newKey());
     const t0 = Date.now();
     const first = await ctx.send(req);
     obs.requests.push({ label: "first", status: first.status, ms: first.ms });
@@ -52,7 +52,7 @@ export async function c8Expiry(ctx: CheckContext): Promise<Observation[]> {
       obs.notes.push(`replayed before the stated ${ttl}ms time-to-live, handled as new after it`);
     }
   } catch (e) {
-    obs.notTestable = `request or count failed: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e);
   }
   return [obs];
 }
