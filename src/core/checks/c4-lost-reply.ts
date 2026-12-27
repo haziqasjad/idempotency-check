@@ -10,7 +10,7 @@ import { newKey } from "../key.js";
 import { withProxy } from "../proxy.js";
 import { clientError, ok, type Reply } from "../request.js";
 import type { Observation } from "../types.js";
-import { NO_EFFECT, newObservation } from "./common.js";
+import { caseFailure, NO_EFFECT, newObservation, sleep } from "./common.js";
 
 export async function c4LostReply(ctx: CheckContext): Promise<Observation[]> {
   return [await lostReplyCase(ctx, true), await lostReplyCase(ctx, false)];
@@ -23,9 +23,11 @@ async function lostReplyCase(ctx: CheckContext, keyed: boolean): Promise<Observa
   const key = keyed ? newKey() : undefined;
   try {
     await withProxy(ctx.baseUrl, { kind: "drop" }, async (proxy) => {
+      // Built outside the try below, so a failed setup is reported, not mistaken for the drop.
+      const first = await ctx.build(runId, key, { baseUrl: proxy.url });
       let delivered: Reply | undefined;
       try {
-        delivered = await ctx.send(ctx.build(runId, key, { baseUrl: proxy.url }));
+        delivered = await ctx.send(first);
       } catch {
         // expected: the proxy closed the connection after the server answered
       }
@@ -33,8 +35,12 @@ async function lostReplyCase(ctx: CheckContext, keyed: boolean): Promise<Observa
         obs.notTestable = "the fault proxy did not drop the reply";
         return;
       }
-      const seen = await proxy.seen;
-      const retry = await ctx.send(ctx.build(runId, key));
+      // Never wait forever: if the request never reached the proxy, say so.
+      const seen = await Promise.race([
+        proxy.seen,
+        sleep(ctx.timeoutMs).then(() => { throw new Error("the first request never reached the fault proxy"); }),
+      ]);
+      const retry = await ctx.send(await ctx.build(runId, key));
       obs.requests.push({ label: "first (reply dropped)", status: seen.status, ms: seen.ms }, { label: "retry", status: retry.status, ms: retry.ms });
 
       const counted = await ctx.count(runId);
@@ -66,7 +72,7 @@ async function lostReplyCase(ctx: CheckContext, keyed: boolean): Promise<Observa
       if (!obs.failed) obs.notes.push(keyed ? "one side effect; the retry got the answer the lost reply had" : "one side effect even without a key");
     });
   } catch (e) {
-    obs.notTestable = `request or count failed ${tag}: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e, tag);
   }
   return obs;
 }

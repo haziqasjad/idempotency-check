@@ -4,7 +4,8 @@
 import { access, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CHECK_NAMES, type Config } from "./types.js";
+import { providedNames } from "./setup.js";
+import { CHECK_NAMES, type Config, type SetupHook } from "./types.js";
 
 export const DEFAULT_CONFIG_FILES = ["idempotency.config.ts", "idempotency.config.mjs", "idempotency.config.js", "idempotency.config.json"];
 
@@ -68,6 +69,7 @@ export function validateConfig(raw: unknown): string[] {
     }
   };
   counterProblem(c.counter, "counter");
+  if (c.setup !== undefined) setupProblems(c.setup, "setup", errs);
   if (c.users !== undefined && (typeof c.users !== "object" || c.users === null)) errs.push("users must be an object of named users");
   if (c.checks !== undefined) {
     if (!Array.isArray(c.checks)) errs.push("checks must be a list such as [\"C1\", \"C2\"]");
@@ -88,8 +90,24 @@ export function validateConfig(raw: unknown): string[] {
       const okKey = k && ((k.in === "header" && typeof k.name === "string") || (k.in === "body" && typeof k.path === "string"));
       if (!okKey) errs.push(`${where}.key must be { in: "header", name } or { in: "body", path }`);
     }
-    if (!JSON.stringify([o.body ?? null, o.headers ?? null, o.path ?? null]).includes("{runId}")) {
-      errs.push(`${where} has no {runId} placeholder in its body, headers or path, so side effects cannot be counted per case`);
+    const setup = (o.setup ?? c.setup) as SetupHook | undefined;
+    if (o.setup !== undefined) setupProblems(o.setup, `${where}.setup`, errs);
+    if (!setup && !JSON.stringify([o.body ?? null, o.headers ?? null, o.path ?? null]).includes("{runId}")) {
+      errs.push(`${where} has no {runId} placeholder in its body, headers or path, and no setup hook, so side effects cannot be counted per case`);
+    }
+    // Every {name} must be one the tool fills: runId, or a value the setup hook returns.
+    const provided = providedNames(setup);
+    if (provided) {
+      const known = new Set(["runId", ...provided]);
+      const opCounter = (o.counter ?? c.counter) as Record<string, unknown> | undefined;
+      const places: [string, unknown][] = [["path", o.path], ["headers", o.headers], ["body", o.body]];
+      if (opCounter && typeof opCounter.url === "string") places.push(["counter", [opCounter.url, opCounter.headers ?? null]]);
+      for (const [place, v] of places) {
+        for (const name of placeholders(v)) {
+          if (name === "operation" && place === "counter") continue;
+          if (!known.has(name)) errs.push(`${where}.${place} uses {${name}}, but ${setup ? "the setup hook does not extract it" : "there is no setup hook to provide it"}`);
+        }
+      }
     }
     counterProblem(o.counter, `${where}.counter`);
     if (o.counter === undefined && c.counter === undefined) errs.push(`${where} has no counter and the config has no default counter`);
@@ -124,4 +142,26 @@ export function validateConfig(raw: unknown): string[] {
     }
   });
   return errs;
+}
+
+function setupProblems(v: unknown, where: string, errs: string[]) {
+  if (typeof v === "function") return;
+  const s = v as Record<string, unknown>;
+  if (!s || typeof s !== "object") return void errs.push(`${where} must be a request ({ path, extract }) or a function`);
+  if (typeof s.path !== "string" || !s.path) errs.push(`${where}.path is required`);
+  if (s.method !== undefined && typeof s.method !== "string") errs.push(`${where}.method must be a string such as "POST"`);
+  const ex = s.extract as Record<string, unknown> | undefined;
+  if (!ex || typeof ex !== "object" || Object.keys(ex).length === 0) errs.push(`${where}.extract must name at least one value, for example { cartId: "id" }`);
+  else for (const [k, p] of Object.entries(ex)) {
+    if (!/^\w+$/.test(k)) errs.push(`${where}.extract: "${k}" is not a valid value name (letters, digits, _)`);
+    if (k === "runId") errs.push(`${where}.extract: runId is set by the tool and cannot be extracted`);
+    if (typeof p !== "string" || !p) errs.push(`${where}.extract.${k} must be a dot path into the reply, such as "data.id"`);
+  }
+}
+
+/** {name} placeholders used anywhere in a JSON-like value. */
+function placeholders(v: unknown): string[] {
+  const out = new Set<string>();
+  for (const m of JSON.stringify(v ?? null).matchAll(/\{(\w+)\}/g)) out.add(m[1]!);
+  return [...out];
 }

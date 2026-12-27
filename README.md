@@ -79,6 +79,24 @@ C4 and C5 run the first request through a local fault proxy. It lets your server
 
 The counter can also be a function, `count: async ({ runId }) => number`, which can query your database. The exit code is 1 when any grade is Unsafe. "Allowed by the draft but risky" is a warning; add `--strict` to make it fail the run.
 
+## Setup per case
+
+When the call under test sits inside a resource that each case must create first (for example a cart and its token), add a `setup` hook. It runs before each case, once per user, and its values fill `{name}` placeholders in the path, headers, body and counter:
+
+```ts
+setup: { method: "POST", path: "/carts", body: {}, extract: { cartId: "id", cartToken: "token" } },
+operations: [{
+  id: "addPayment",
+  method: "POST",
+  path: "/carts/{cartId}/payments",
+  headers: { "X-Cart-Token": "{cartToken}" },
+  body: { amount: 500, currency: "usd" },
+}],
+counter: { url: "http://localhost:3000/admin/payments?cart={cartId}" },
+```
+
+`setup` can also be a function, `async ({ runId, user, userHeaders, send }) => ({ cartId, cartToken })`, for longer flows. If setup fails, the case is graded Not testable with the reason. See [decision 009](docs/decisions/009-setup-hook.md).
+
 ## Webhooks
 
 Add `webhooks` to the config (a config may have operations, webhooks or both):
@@ -138,6 +156,7 @@ By default the Action writes the Markdown report to the job summary and uploads 
 
 ```sh
 npm run reference-server -- --variant unsafe-no-lock --latency 200
+npm run reference-server -- --variant safe --carts      # Spree-like cart mode, for the setup hook
 npm run webhook-handler -- --variant unsafe-late-dedupe --latency 200
 ```
 

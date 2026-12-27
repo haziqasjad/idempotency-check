@@ -1,11 +1,17 @@
 // Everything a check needs for one operation: how to build a request for a case, send it,
 // and count its side effects. Checks get this and return observations.
+//
+// A case is one run id. With a setup hook (decision 009), the case also holds the values the
+// hook returned, once per user: the first request a user sends in a case runs the hook for
+// that user. Counting then reads the counter once per set-up user and adds the counts up, so
+// a check with two users (C7) counts both users' carts.
 import { randomUUID } from "node:crypto";
 import { readCount, type CountResult } from "./counter.js";
 import { applyKey, DEFAULT_KEY } from "./key.js";
 import { fetchTransport, type OutRequest, type Reply, type Transport } from "./request.js";
+import { joinUrl, runSetup } from "./setup.js";
 import { fill } from "./template.js";
-import type { Config, Counter, KeyLocation, OperationConfig, UserAuth } from "./types.js";
+import type { Config, Counter, KeyLocation, OperationConfig, SetupHook, UserAuth } from "./types.js";
 
 export interface ResolvedOperation extends OperationConfig {
   method: string;
@@ -19,11 +25,18 @@ export interface CheckContext {
   baseUrl: string;
   /** Names of the configured users, in order. */
   userNames: string[];
+  /** Per-request timeout, in ms. */
+  timeoutMs: number;
   /** A run id for one case; every case gets its own so counts are exact. */
   newRunId(): string;
-  /** Build a request: the example body (or override) with {runId} filled, the key applied. */
-  build(runId: string, key: string | undefined, opts?: { bodyTemplate?: unknown; user?: string; baseUrl?: string }): OutRequest;
+  /**
+   * Build a request: the example body (or override) with {runId} and the setup values filled
+   * in, and the key applied. Runs the setup hook for this case and user if it has not run yet;
+   * a failed setup throws SetupError.
+   */
+  build(runId: string, key: string | undefined, opts?: { bodyTemplate?: unknown; user?: string; baseUrl?: string }): Promise<OutRequest>;
   send(req: OutRequest): Promise<Reply>;
+  /** Side effects of the case: one counter read per set-up user, added up. */
   count(runId: string): Promise<CountResult>;
 }
 
@@ -31,27 +44,52 @@ export function makeContext(config: Config, op: ResolvedOperation, counter: Coun
   const users = config.users ?? {};
   const firstUser = Object.keys(users)[0];
   const userAuth = (name?: string): UserAuth => (name ? users[name] : firstUser ? users[firstUser] : undefined) ?? {};
+  const hook: SetupHook | undefined = op.setup ?? config.setup;
+  const timeoutMs = config.timeoutMs ?? 10_000;
+  /** runId -> user ("" when no users are configured) -> setup values. */
+  const cases = new Map<string, Map<string, Promise<Record<string, string>>>>();
+
+  const varsFor = (runId: string, user?: string): Promise<Record<string, string>> => {
+    const name = user ?? firstUser ?? "";
+    let perUser = cases.get(runId);
+    if (!perUser) cases.set(runId, (perUser = new Map()));
+    let vars = perUser.get(name);
+    if (!vars) {
+      vars = hook
+        ? runSetup({ hook, runId, operation: op.id, user: name || undefined, userHeaders: { ...userAuth(user).headers }, baseUrl: config.baseUrl, transport, timeoutMs })
+        : Promise.resolve({});
+      perUser.set(name, vars);
+    }
+    return vars;
+  };
+
   return {
     op,
     baseUrl: config.baseUrl,
     userNames: Object.keys(users),
+    timeoutMs,
     newRunId: () => `idem-${randomUUID()}`,
-    build(runId, key, opts = {}) {
+    async build(runId, key, opts = {}) {
+      const vars = { ...(await varsFor(runId, opts.user)), runId };
       const template = opts.bodyTemplate !== undefined ? opts.bodyTemplate : op.body;
-      const filled = template === undefined ? undefined : fill(template, { runId });
-      const baseHeaders = fill({ ...userAuth(opts.user).headers, ...op.headers }, { runId });
+      const filled = template === undefined ? undefined : fill(template, vars);
+      const baseHeaders = fill({ ...userAuth(opts.user).headers, ...op.headers }, vars);
       const { headers, body } = applyKey(op.key, key, baseHeaders, filled);
-      return { method: op.method, url: joinUrl(opts.baseUrl ?? config.baseUrl, fill(op.path, { runId })), headers, body };
+      return { method: op.method, url: joinUrl(opts.baseUrl ?? config.baseUrl, fill(op.path, vars)), headers, body };
     },
-    send: (req) => transport(req, config.timeoutMs ?? 10_000),
-    count: (runId) => readCount(counter, { runId, operation: op.id }, config.settleMs, config.timeoutMs),
+    send: (req) => transport(req, timeoutMs),
+    async count(runId) {
+      // Without a setup hook there are no per-user values: one read covers the case.
+      const perUser = cases.get(runId);
+      const sets = hook && perUser && perUser.size ? await Promise.all([...perUser.values()]) : [{}];
+      const results = await Promise.all(sets.map((vars) => readCount(counter, { runId, operation: op.id, vars }, config.settleMs, config.timeoutMs)));
+      const sum = (i: number) => results.reduce((t, r) => t + r.reads[i]!, 0);
+      const reads = [sum(0), sum(1)];
+      return { count: reads[1]!, reads, stable: results.every((r) => r.stable) };
+    },
   };
 }
 
 export function resolveKey(op: OperationConfig): KeyLocation {
   return op.key ?? DEFAULT_KEY;
-}
-
-function joinUrl(base: string, path: string): string {
-  return base.replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
 }

@@ -8,14 +8,14 @@ import { describeDuplicates, duplicatesFromCount } from "../duplicates.js";
 import { newKey } from "../key.js";
 import { ok, type Reply } from "../request.js";
 import type { Observation } from "../types.js";
-import { NO_EFFECT, networkError, newObservation, statusList } from "./common.js";
+import { caseFailure, NO_EFFECT, networkError, newObservation, statusList } from "./common.js";
 
 export async function c3Parallel(ctx: CheckContext): Promise<Observation[]> {
   const runId = ctx.newRunId();
   const obs = newObservation("C3", ctx, true, runId);
   const n = Math.max(2, ctx.op.parallel ?? 5);
   try {
-    const req = ctx.build(runId, newKey());
+    const req = await ctx.build(runId, newKey());
     const settled = await Promise.allSettled(Array.from({ length: n }, () => ctx.send(req)));
     const replies = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
     const errors = settled.flatMap((s) => (s.status === "rejected" ? [networkError(s.reason)] : []));
@@ -53,7 +53,7 @@ export async function c3Parallel(ctx: CheckContext): Promise<Observation[]> {
     if (wrong.length) obs.notes.push(`${wrong.length} of ${n} got neither a replay nor 409: ${obs.diffs.slice(0, 2).join("; ")}`);
     if (!obs.failed) obs.notes.push(`one side effect from ${n} requests at once; ${replays.length} replayed, ${conflicts.length} got 409`);
   } catch (e) {
-    obs.notTestable = `request or count failed: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e);
   }
   return [obs];
 }

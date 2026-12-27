@@ -9,13 +9,13 @@ import type { CheckContext } from "../context.js";
 import { describeDuplicates, duplicatesFromCount } from "../duplicates.js";
 import { clientError, ok } from "../request.js";
 import type { Observation } from "../types.js";
-import { NO_EFFECT, newObservation } from "./common.js";
+import { caseFailure, NO_EFFECT, newObservation } from "./common.js";
 
 export async function c6NoKey(ctx: CheckContext): Promise<Observation[]> {
   const runId = ctx.newRunId();
   const obs = newObservation("C6", ctx, false, runId);
   try {
-    const req = ctx.build(runId, undefined);
+    const req = await ctx.build(runId, undefined);
     const first = await ctx.send(req);
     const second = await ctx.send(req);
     obs.requests.push({ label: "no key", status: first.status, ms: first.ms }, { label: "no key again", status: second.status, ms: second.ms });
@@ -48,7 +48,7 @@ export async function c6NoKey(ctx: CheckContext): Promise<Observation[]> {
       ? `key not required: ${counted.count} side effects from two requests without a key (${describeDuplicates(obs.dup)}), but this operation is marked requireKey`
       : `duplicates allowed: ${counted.count} side effects from two requests without a key (${describeDuplicates(obs.dup)})`);
   } catch (e) {
-    obs.notTestable = `request or count failed: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e);
   }
   return [obs];
 }

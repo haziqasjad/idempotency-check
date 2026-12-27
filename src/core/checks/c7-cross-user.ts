@@ -8,7 +8,7 @@ import type { CheckContext } from "../context.js";
 import { newKey } from "../key.js";
 import { ok } from "../request.js";
 import type { Observation } from "../types.js";
-import { NO_EFFECT, newObservation } from "./common.js";
+import { caseFailure, NO_EFFECT, newObservation } from "./common.js";
 
 export async function c7CrossUser(ctx: CheckContext): Promise<Observation[]> {
   const runId = ctx.newRunId();
@@ -21,8 +21,8 @@ export async function c7CrossUser(ctx: CheckContext): Promise<Observation[]> {
   }
   try {
     const key = newKey();
-    const a = await ctx.send(ctx.build(runId, key, { user: userA }));
-    const b = await ctx.send(ctx.build(runId, key, { user: userB }));
+    const a = await ctx.send(await ctx.build(runId, key, { user: userA }));
+    const b = await ctx.send(await ctx.build(runId, key, { user: userB }));
     obs.requests.push({ label: userA, status: a.status, ms: a.ms }, { label: `${userB}, same key`, status: b.status, ms: b.ms });
     if (!ok(a)) {
       obs.notTestable = `first user's request failed with ${a.status}; fix the example body or auth`;
@@ -52,7 +52,7 @@ export async function c7CrossUser(ctx: CheckContext): Promise<Observation[]> {
       obs.notes.push("each user got their own result; keys are scoped per user");
     }
   } catch (e) {
-    obs.notTestable = `request or count failed: ${(e as Error).message}`;
+    obs.notTestable = caseFailure(e);
   }
   return [obs];
 }

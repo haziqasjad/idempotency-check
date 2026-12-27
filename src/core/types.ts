@@ -13,7 +13,41 @@ export interface CountContext {
   runId: string;
   /** The operation being checked. */
   operation: string;
+  /** Values from the setup hook for this case and user (empty without setup). */
+  vars: Record<string, string>;
 }
+
+/** What a setup function gets: the case, the user, and a way to send requests. */
+export interface SetupContext {
+  runId: string;
+  operation: string;
+  /** The user this setup is for (a key of config.users), if any users are configured. */
+  user?: string;
+  /** That user's auth headers. */
+  userHeaders: Record<string, string>;
+  baseUrl: string;
+  /** Sends a request through the tool's transport (Playwright's, in the fixture). */
+  send: (req: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) => Promise<{ status: number; headers: Record<string, string>; body: unknown }>;
+}
+
+/**
+ * Runs before each case (and once per user in a case) and returns values such as a cart id
+ * and token. They fill {name} placeholders in the operation's path, headers and body, and in
+ * the counter's URL and headers. See docs/decisions/009-setup-hook.md.
+ */
+export type SetupHook =
+  | {
+      /** Default POST. */
+      method?: string;
+      /** Joined to baseUrl. May contain {runId}. */
+      path: string;
+      body?: unknown;
+      /** Sent with the user's auth headers. */
+      headers?: Record<string, string>;
+      /** Value name to dot path in the JSON reply, for example { cartId: "id", cartToken: "token" }. */
+      extract: Record<string, string>;
+    }
+  | ((ctx: SetupContext) => Record<string, string> | Promise<Record<string, string>>);
 
 /**
  * The oracle: how to count the side effect of one case. Either a URL that returns a count
@@ -46,6 +80,8 @@ export interface OperationConfig {
   effect?: Effect;
   /** Overrides the run-wide counter for this operation. */
   counter?: Counter;
+  /** Runs before each case; overrides the run-wide setup. */
+  setup?: SetupHook;
   /** C3: how many requests to send at once (default 5). */
   parallel?: number;
   /** C5: how long the proxy holds the first reply (default 300 ms). */
@@ -110,6 +146,8 @@ export interface Config {
   /** Webhook handlers to check with W1-W4. */
   webhooks?: WebhookConfig[];
   counter?: Counter;
+  /** Runs before each case of every operation that has no setup of its own. */
+  setup?: SetupHook;
   /** Named users. The first one is used unless a check needs two. */
   users?: Record<string, UserAuth>;
   /** Wait before the second count read, in ms (default 250). */
