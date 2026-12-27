@@ -82,6 +82,8 @@ export interface OperationConfig {
   counter?: Counter;
   /** Runs before each case; overrides the run-wide setup. */
   setup?: SetupHook;
+  /** A second, independent counter (for example a database query) read next to the counter. */
+  crossCheck?: Counter;
   /** C3: how many requests to send at once (default 5). */
   parallel?: number;
   /** C5: how long the proxy holds the first reply (default 300 ms). */
@@ -148,6 +150,11 @@ export interface Config {
   counter?: Counter;
   /** Runs before each case of every operation that has no setup of its own. */
   setup?: SetupHook;
+  /**
+   * A second, independent counter read next to `counter` for every case. Grades come from
+   * `counter`; when the two disagree, the reason says so first. See decision 010.
+   */
+  crossCheck?: Counter;
   /** Named users. The first one is used unless a check needs two. */
   users?: Record<string, UserAuth>;
   /** Wait before the second count read, in ms (default 250). */
@@ -214,6 +221,8 @@ export interface Observation {
   informational?: boolean;
   /** Set when the case shows something the draft allows but that is risky (a warning). */
   risky?: string;
+  /** Set when the counter and the cross-check counter disagreed in this case. */
+  counterDisagreement?: string;
   /** Set when the case could not run, with the reason. */
   notTestable?: string;
   dup: Duplicates;

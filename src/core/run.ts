@@ -78,8 +78,14 @@ export async function runChecks(config: Config, opts: RunOptions = {}): Promise<
     if (!opChecks.length) break;
     const counter = op.counter ?? config.counter;
     if (!counter) throw new Error(`operation ${op.id} has no counter, and the config has no default counter`);
-    const ctx = makeContext(config, op, counter, opts.transport);
-    for (const c of opChecks) observations.push(...(await CHECKS[c](ctx)));
+    const ctx = makeContext(config, op, counter, opts.transport, op.crossCheck ?? config.crossCheck);
+    for (const c of opChecks) {
+      for (const o of await CHECKS[c](ctx)) {
+        const d = ctx.disagreement(o.runId);
+        if (d) o.counterDisagreement = d;
+        observations.push(o);
+      }
+    }
   }
   for (const wh of webhooks) {
     if (!whChecks.length) break;

@@ -95,6 +95,10 @@ operations: [{
 counter: { url: "http://localhost:3000/admin/payments?cart={cartId}" },
 ```
 
+Add `crossCheck` (a second counter, for example a database query) to count every case twice. Grades come from `counter`, and any disagreement leads the reason ([decision 010](docs/decisions/010-cross-check-counter.md)).
+
+To check a local Spree 6 store as a signed-in customer, with the database as the cross-check, see [docs/targets/spree.md](docs/targets/spree.md).
+
 `setup` can also be a function, `async ({ runId, user, userHeaders, send }) => ({ cartId, cartToken })`, for longer flows. If setup fails, the case is graded Not testable with the reason. See [decision 009](docs/decisions/009-setup-hook.md).
 
 ## Webhooks

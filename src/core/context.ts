@@ -38,9 +38,11 @@ export interface CheckContext {
   send(req: OutRequest): Promise<Reply>;
   /** Side effects of the case: one counter read per set-up user, added up. */
   count(runId: string): Promise<CountResult>;
+  /** How the cross-check counter disagreed with the counter in this case, if it did. */
+  disagreement(runId: string): string | undefined;
 }
 
-export function makeContext(config: Config, op: ResolvedOperation, counter: Counter, transport: Transport = fetchTransport): CheckContext {
+export function makeContext(config: Config, op: ResolvedOperation, counter: Counter, transport: Transport = fetchTransport, crossCheck?: Counter): CheckContext {
   const users = config.users ?? {};
   const firstUser = Object.keys(users)[0];
   const userAuth = (name?: string): UserAuth => (name ? users[name] : firstUser ? users[firstUser] : undefined) ?? {};
@@ -48,6 +50,7 @@ export function makeContext(config: Config, op: ResolvedOperation, counter: Coun
   const timeoutMs = config.timeoutMs ?? 10_000;
   /** runId -> user ("" when no users are configured) -> setup values. */
   const cases = new Map<string, Map<string, Promise<Record<string, string>>>>();
+  const disagreements = new Map<string, string>();
 
   const varsFor = (runId: string, user?: string): Promise<Record<string, string>> => {
     const name = user ?? firstUser ?? "";
@@ -82,11 +85,17 @@ export function makeContext(config: Config, op: ResolvedOperation, counter: Coun
       // Without a setup hook there are no per-user values: one read covers the case.
       const perUser = cases.get(runId);
       const sets = hook && perUser && perUser.size ? await Promise.all([...perUser.values()]) : [{}];
-      const results = await Promise.all(sets.map((vars) => readCount(counter, { runId, operation: op.id, vars }, config.settleMs, config.timeoutMs)));
-      const sum = (i: number) => results.reduce((t, r) => t + r.reads[i]!, 0);
-      const reads = [sum(0), sum(1)];
+      const readAll = (c: Counter) => Promise.all(sets.map((vars) => readCount(c, { runId, operation: op.id, vars }, config.settleMs, config.timeoutMs)));
+      const [results, cross] = await Promise.all([readAll(counter), crossCheck ? readAll(crossCheck) : undefined]);
+      const total = (rs: CountResult[], i: number) => rs.reduce((t, r) => t + r.reads[i]!, 0);
+      const reads = [total(results, 0), total(results, 1)];
+      if (cross) {
+        const other = total(cross, 1);
+        if (other !== reads[1]) disagreements.set(runId, `counters disagree: counter ${reads[1]}, cross-check ${other}`);
+      }
       return { count: reads[1]!, reads, stable: results.every((r) => r.stable) };
     },
+    disagreement: (runId) => disagreements.get(runId),
   };
 }
 

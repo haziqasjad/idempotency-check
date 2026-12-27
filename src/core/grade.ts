@@ -32,7 +32,10 @@ export function grade(observations: Observation[], opts: GradeOptions = {}): Gra
 function gradeOne(operation: string, check: CheckId, obs: Observation[], strict: boolean): GradeRow {
   const dup = obs.reduce((acc, o) => addDuplicates(acc, o.dup), noDuplicates());
   const blocked = obs.filter((o) => o.notTestable);
-  const row = (grade: Grade, reason: string): GradeRow => ({ operation, check, grade, reason, dup, observations: obs });
+  // A disagreement between the counter and the cross-check always leads the reason (decision 010).
+  const disagree = obs.flatMap((o) => (o.counterDisagreement ? [o.counterDisagreement] : []));
+  const prefix = disagree.length ? `${[...new Set(disagree)].join("; ")}; ` : "";
+  const row = (grade: Grade, reason: string): GradeRow => ({ operation, check, grade, reason: prefix + reason, dup, observations: obs });
 
   if (blocked.length > 0) return row("Not testable", blocked.map((o) => o.notTestable).join("; "));
 
