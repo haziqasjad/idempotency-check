@@ -14,7 +14,7 @@ export const DTYPES = Object.keys(DNAMES) as (keyof Duplicates)[];
 
 export const noDuplicates = (): Duplicates => ({ D1: 0, D2: 0, D3: 0, D4: 0, D5: 0 });
 
-/** Detailed counts from a provider ledger (used by the MCP adapter; same shape as the POC). */
+/** Detailed counts from a provider ledger (same shape as the POC; for the planned MCP adapter). */
 export interface RawCounts {
   paymentIntents: number;
   succeededCharges: number;

@@ -7,6 +7,8 @@
 - **Expected status codes** come from draft-ietf-httpapi-idempotency-key-header-09 (section 2.7: 400 missing key, 422 key reused with a different body, 409 in progress) and Spree's Store API docs.
 - **Real targets** are run by hand. Their results are kept as dated records in `docs/results/` and never run in CI, because CI makes no calls to outside services.
 
+Two planted bugs need more than counting. In `unsafe-wrong-replay`, the retry is answered with a different id but there is no extra charge, so a count-only checker would pass it. In `unsafe-no-fingerprint`, the IETF draft allows the behaviour, so C2 gives a warning, which fails only with `--strict` (decision 007).
+
 ## Which check catches which planted bug
 
 | Variant | Planted bug | Caught by |

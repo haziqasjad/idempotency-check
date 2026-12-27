@@ -102,11 +102,12 @@ function grid(useColor: boolean, which = runs.filter((r) => !r.label.startsWith(
   const w = Math.max(10, ...heads.map((h) => h.length)) + 2;
   const checks = [...new Set(which.flatMap((r) => r.report.rows.map((x) => x.check)))];
   const lw = Math.max(...checks.map((c) => (LABEL[c] ?? c).length)) + 2;
-  const lines = [`${"".padEnd(lw)}${heads.map((h) => h.padEnd(w)).join("")}`];
+  const lines = [`${"".padEnd(lw)}${heads.map((h, i) => (i === heads.length - 1 ? h : h.padEnd(w))).join("")}`];
   for (const c of checks) {
-    const cells = which.map((r) => {
+    const cells = which.map((r, i) => {
       const g = r.report.rows.find((x) => x.check === c)?.grade;
-      return g ? paint(g, SHORT[g].padEnd(w)) : "".padEnd(w);
+      const last = i === which.length - 1; // no padding after the last column
+      return g ? paint(g, last ? SHORT[g] : SHORT[g].padEnd(w)) : last ? "" : "".padEnd(w);
     });
     lines.push(`${(LABEL[c] ?? c).padEnd(lw)}${cells.join("")}`);
   }
@@ -123,8 +124,8 @@ if (values.markdown) {
   await writeFile(values.markdown, `${parts.join("\n").trimEnd()}\n`);
 }
 if (values.svg) {
-  const text = `\x1b[1m$ npm run demo\x1b[0m\n\nidempotency-check against the reference server: three planted bugs, one safe variant\n\n${grid(true)}\n\n\x1b[90mSafe = one side effect · Key needed = duplicates without a key · UNSAFE = duplicates or a wrong answer with a key\x1b[0m`;
-  await writeFile(values.svg, terminalSvg(text, "idempotency-check demo: checks C1 to C7 against a safe reference server and three with planted bugs; each planted bug shows UNSAFE on the checks that catch it"));
+  // Only what the demo prints: its summary grid. The title bar names it.
+  await writeFile(values.svg, terminalSvg(grid(true), "idempotency-check demo summary: checks C1 to C7 against a safe reference server and three with planted bugs; each planted bug shows UNSAFE on the checks that catch it", "npm run demo · summary"));
 }
 
 // The grid shown in the README. CI runs the demo with --expect so the two cannot drift apart.

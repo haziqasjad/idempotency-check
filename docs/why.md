@@ -26,4 +26,4 @@ You tell it which operations should be safe to retry and how to count their side
 
 It counts side effects through a hook you write (a count URL or a function), never from the API's own replies. A server that charges twice can still send a tidy replay.
 
-The same checks run against AI payment tools over MCP and against webhook handlers.
+Webhook handlers get their own checks (duplicate, out-of-order and badly signed deliveries). An adapter that runs the same checks against AI payment tools over MCP is planned ([decision 001](decisions/001-v0.1-scope.md)).

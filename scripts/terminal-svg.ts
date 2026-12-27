@@ -31,7 +31,7 @@ function spans(line: string): Span[] {
   return out;
 }
 
-export function terminalSvg(text: string, title = "idempotency-check"): string {
+export function terminalSvg(text: string, title = "idempotency-check", windowTitle = ""): string {
   const lines = text.replace(/\s+$/, "").split("\n");
   const charW = 8.6, lineH = 19, padX = 22, top = 46;
   const cols = Math.max(...lines.map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").length), 40);
@@ -45,6 +45,7 @@ export function terminalSvg(text: string, title = "idempotency-check"): string {
   <title>${esc(title)}</title>
   <rect width="100%" height="100%" rx="10" fill="#0d1117"/>
   <circle cx="20" cy="18" r="6" fill="#ff5f56"/><circle cx="40" cy="18" r="6" fill="#ffbd2e"/><circle cx="60" cy="18" r="6" fill="#27c93f"/>
+  ${windowTitle ? `<text x="${width / 2}" y="23" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#8b949e">${esc(windowTitle)}</text>` : ""}
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
   ${body}
   </g>
