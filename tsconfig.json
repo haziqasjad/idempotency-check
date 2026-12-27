@@ -17,6 +17,7 @@
     "src",
     "reference-server",
     "test",
-    "examples"
+    "examples",
+    "scripts"
   ]
 }

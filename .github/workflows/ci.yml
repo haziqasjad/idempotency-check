@@ -20,6 +20,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - name: Demo (must match the grid in the README)
+        run: npm run demo -- --expect --webhooks
   timing-repeat:
     # C3-C5 and W4 depend on timing: each variant runs 20 times (with and without the setup
     # hook's cart mode) and must give the same grade every time.
