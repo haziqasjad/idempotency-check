@@ -69,6 +69,7 @@ export function validateConfig(raw: unknown): string[] {
     }
   };
   counterProblem(c.counter, "counter");
+  counterProblem(c.crossCheck, "crossCheck");
   if (c.setup !== undefined) setupProblems(c.setup, "setup", errs);
   if (c.users !== undefined && (typeof c.users !== "object" || c.users === null)) errs.push("users must be an object of named users");
   if (c.checks !== undefined) {
@@ -102,14 +103,17 @@ export function validateConfig(raw: unknown): string[] {
       const opCounter = (o.counter ?? c.counter) as Record<string, unknown> | undefined;
       const places: [string, unknown][] = [["path", o.path], ["headers", o.headers], ["body", o.body]];
       if (opCounter && typeof opCounter.url === "string") places.push(["counter", [opCounter.url, opCounter.headers ?? null]]);
+      const opCross = (o.crossCheck ?? c.crossCheck) as Record<string, unknown> | undefined;
+      if (opCross && typeof opCross.url === "string") places.push(["crossCheck", [opCross.url, opCross.headers ?? null]]);
       for (const [place, v] of places) {
         for (const name of placeholders(v)) {
-          if (name === "operation" && place === "counter") continue;
+          if (name === "operation" && (place === "counter" || place === "crossCheck")) continue;
           if (!known.has(name)) errs.push(`${where}.${place} uses {${name}}, but ${setup ? "the setup hook does not extract it" : "there is no setup hook to provide it"}`);
         }
       }
     }
     counterProblem(o.counter, `${where}.counter`);
+    counterProblem(o.crossCheck, `${where}.crossCheck`);
     if (o.counter === undefined && c.counter === undefined) errs.push(`${where} has no counter and the config has no default counter`);
     for (const n of ["parallel", "holdMs", "overlapDelayMs", "keyTtlMs", "expiryMarginMs"]) {
       if (o[n] !== undefined && (typeof o[n] !== "number" || (o[n] as number) < 0)) errs.push(`${where}.${n} must be a non-negative number`);

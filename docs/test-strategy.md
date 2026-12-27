@@ -39,3 +39,7 @@ The CI job `action-self-test` runs this repo's own Action (`./action`) twice: on
 ## Setup hook (cart mode)
 
 `ReferenceServer({ carts: true })` is shaped like Spree's Store API: `POST /carts` returns `{ id, token }`, payments go to `/carts/{id}/payments` with the `X-Cart-Token` header, and keys are scoped to the cart. `test/self-test/setup-carts.test.ts` runs C1-C7 on every variant through a declarative setup and expects the same grades as without carts. It also checks C8, a failing setup and a missing value (both Not testable). `test/setup.test.ts` covers the function form (once per case and user), counter functions getting the values, cart mode itself, and config validation.
+
+## Real targets
+
+Real targets are checked by hand on a local copy and never in CI. `test/spree-config.test.ts` only checks the Spree example config's shape and its SQL guard, with no network. `test/cross-check.test.ts` covers the cross-check counter on the reference server: agreement leaves the reason alone; disagreement leads the reason, and the grade still comes from the counter.
