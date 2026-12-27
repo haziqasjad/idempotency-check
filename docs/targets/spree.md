@@ -37,10 +37,12 @@ services:
   web:
     environment:
       # One fresh customer per case: raise the per-IP limits on sign-up and login
-      # (defaults 3 and 5 a minute) and on requests per key (300 a minute).
+      # (defaults 3 and 5 a minute), on requests per key (300 a minute) and on
+      # requests per server key (600 a minute, which also applies to sign-up).
       SPREE_RATE_LIMIT_REGISTER: "1000"
       SPREE_RATE_LIMIT_LOGIN: "1000"
       SPREE_RATE_LIMIT_PER_KEY: "100000"
+      SPREE_RATE_LIMIT_PER_SERVER_KEY: "100000"
 ```
 
 Start Spree on loopback only. The default publishes port 3000 to your whole network.
